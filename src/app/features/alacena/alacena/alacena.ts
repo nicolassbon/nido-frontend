@@ -1354,6 +1354,19 @@ protected reloadProducts(): void { this.loadProducts(); }
     return LOCATION_COLORS[location] ?? '#263F30';
   }
 
+  /** Image URLs that failed to load; their cards fall through to the next candidate. */
+  private readonly brokenImages = signal<ReadonlySet<string>>(new Set());
+
+  /** Product photo first, then the category image; '' renders the name placeholder. */
+  protected cardImage(product: Product): string {
+    const broken = this.brokenImages();
+    return [product.image, product.icono].find(url => !!url && !broken.has(url)) ?? '';
+  }
+
+  protected markImageBroken(url: string): void {
+    this.brokenImages.update(set => new Set(set).add(url));
+  }
+
   protected onImgError(event: Event): void {
     const img = event.target as HTMLImageElement;
     const fallback = fallbackProductImage(img.alt);

@@ -302,4 +302,47 @@ describe('Alacena', () => {
     expect(selects[1].selectedOptions[0].textContent?.trim()).toBe('30 días');
     expect(fixture.nativeElement.textContent).toContain('Todavía no hay movimientos.');
   });
+
+  describe('card image', () => {
+    const photo = 'https://storage.example/nido-media/products/p1.webp';
+    const category = 'https://storage.example/nido-media/categorias/lacteos.svg';
+    const product = (image: string, icono?: string) => ({
+      id: 'stock-1', name: 'Dulce de Leche', image, icono,
+      location: 'Alacena' as const, expiryDate: '', quantity: 1, unit: 'unidad', packagesCount: 1,
+    });
+
+    it('prefers the product photo over the category image', () => {
+      const component = TestBed.createComponent(Alacena).componentInstance;
+      expect(component['cardImage'](product(photo, category))).toBe(photo);
+    });
+
+    it('uses the category image when the product has no photo', () => {
+      const component = TestBed.createComponent(Alacena).componentInstance;
+      expect(component['cardImage'](product('', category))).toBe(category);
+    });
+
+    it('falls back to the category image, then to the name placeholder, when images fail to load', () => {
+      const component = TestBed.createComponent(Alacena).componentInstance;
+      const p = product(photo, category);
+
+      component['markImageBroken'](photo);
+      expect(component['cardImage'](p)).toBe(category);
+
+      component['markImageBroken'](category);
+      expect(component['cardImage'](p)).toBe('');
+    });
+
+    it('renders the name placeholder instead of an external placeholder image when every image fails', () => {
+      const fixture = TestBed.createComponent(Alacena);
+      const component = fixture.componentInstance;
+      component['products'].set([product(photo, category)]);
+      component['markImageBroken'](photo);
+      component['markImageBroken'](category);
+      fixture.detectChanges();
+
+      const card = fixture.nativeElement.querySelector('a[href="/alacena/stock-1"]') as HTMLElement;
+      expect(card.querySelector('img')).toBeNull();
+      expect(card.textContent).toContain('Dulce de Leche');
+    });
+  });
 });
