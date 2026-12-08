@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { LucideAngularModule } from 'lucide-angular';
 import { Subject, takeUntil } from 'rxjs';
 import { environment } from '../../../../environments/environment';
-import { ApiReceta, RecipesApiService } from '../../recipes/recipes/services/recipes-api.service';
+import { ApiRecetaListItem, RecipesApiService } from '../../recipes/recipes/services/recipes-api.service';
 import {
   AddItemRequest,
   PlanificadorItemDto,
@@ -50,7 +50,7 @@ export class Planificador implements OnInit, OnDestroy {
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly semana = signal<PlanificadorSemanaDto | null>(null);
   protected readonly lunes = signal<Date>(PlanificadorService.getLunes(new Date()));
-  protected readonly recetas = signal<ApiReceta[]>([]);
+  protected readonly recetas = signal<ApiRecetaListItem[]>([]);
   protected readonly miembros = signal<MiembroResponse[]>([]);
   protected readonly recipeQuery = signal('');
 
@@ -257,7 +257,7 @@ export class Planificador implements OnInit, OnDestroy {
     this.openMenuItemId.set(null);
   }
 
-  protected selectRecipe(receta: ApiReceta): void {
+  protected selectRecipe(receta: ApiRecetaListItem): void {
     const slot = this.modalSlot();
     if (!slot) return;
 
@@ -406,7 +406,7 @@ export class Planificador implements OnInit, OnDestroy {
     return this.resolveImageUrl(item.imagenUrl);
   }
 
-  protected recipeImage(receta: ApiReceta): string | null {
+  protected recipeImage(receta: ApiRecetaListItem): string | null {
     return this.resolveImageUrl(receta.imagenUrl);
   }
 

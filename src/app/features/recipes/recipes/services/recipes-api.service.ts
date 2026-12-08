@@ -3,19 +3,24 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../../../environments/environment';
 
-export interface ApiRecetaIngrediente {
-  id: string;
-  productoId: string | null;
+/** Ingrediente tal como lo devuelve el listado (GET /recetas). */
+export interface ApiRecetaListIngrediente {
   nombre: string;
   productoNombre: string | null;
+  enStock: boolean;
+  alergenos?: string[];
+}
+
+/** Ingrediente completo (detalle, guardadas, IA). */
+export interface ApiRecetaIngrediente extends ApiRecetaListIngrediente {
+  id: string;
+  productoId: string | null;
   cantidad: number | null;
   unidad: string | null;
   cantidadCompraEstandar?: number | null;
   unidadCompraEstandar?: string | null;
   cantidadListaCompras?: number | null;
   unidadListaCompras?: string | null;
-  enStock: boolean;
-  alergenos?: string[];
 }
 
 export interface ApiRecetaPaso {
@@ -36,21 +41,18 @@ export interface ApiRecetaProductoPorVencer {
   diasHastaVencimiento: number;
 }
 
-export interface ApiReceta {
+/** Receta tal como la devuelve el listado (GET /recetas): sin pasos, descripción ni porciones. */
+export interface ApiRecetaListItem {
   id: string;
   nombre: string;
-  descripcion: string | null;
   tiempoCoccionMin: number | null;
   dificultad: string | null;
-  porciones: number | null;
-  fuenteId: string | null;
   imagenUrl: string | null;
   calorias: number | null;
   proteinas: number | null;
   carbohidratos: number | null;
   grasas: number | null;
-  ingredientes: ApiRecetaIngrediente[];
-  pasos?: ApiRecetaPaso[];
+  ingredientes: ApiRecetaListIngrediente[];
   electrodomesticos?: ApiRecetaElectrodomestico[];
   // Agregado cuando el backend implemente el contador (US-14)
   vecesCocinada?: number;
@@ -63,6 +65,15 @@ export interface ApiReceta {
   diasHastaVencimiento?: number | null;
   productosPorVencer?: ApiRecetaProductoPorVencer[];
   guardada?: boolean;
+}
+
+/** Receta completa (detalle, guardadas, IA). */
+export interface ApiReceta extends ApiRecetaListItem {
+  descripcion: string | null;
+  porciones: number | null;
+  fuenteId: string | null;
+  ingredientes: ApiRecetaIngrediente[];
+  pasos?: ApiRecetaPaso[];
 }
 
 export interface CocinarRecetaResponse {
@@ -111,8 +122,8 @@ export class RecipesApiService {
   private readonly http = inject(HttpClient);
   private readonly base = environment.apiBaseUrl;
 
-  getAll(): Observable<ApiReceta[]> {
-    return this.http.get<ApiReceta[]>(`${this.base}/recetas`);
+  getAll(): Observable<ApiRecetaListItem[]> {
+    return this.http.get<ApiRecetaListItem[]>(`${this.base}/recetas`);
   }
 
   getById(id: string): Observable<ApiReceta> {

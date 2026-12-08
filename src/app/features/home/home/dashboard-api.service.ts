@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, forkJoin, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { ProductManualResponse, ProductService } from '../../../core/servicios/agregar-producto.service';
-import { ApiReceta, RecipesApiService } from '../../recipes/recipes/services/recipes-api.service';
+import { ApiRecetaListItem, RecipesApiService } from '../../recipes/recipes/services/recipes-api.service';
 import { FinanzasApiService } from '../../finanzas/finanzas-api.service';
 import { TareasApiService } from '../../tareas/services/tareas-api.service';
 
@@ -53,7 +53,7 @@ export class DashboardApiService {
   getSummary(): Observable<DashboardResponse> {
     return forkJoin({
       stock: this.productService.getProductManual().pipe(catchError(() => of([] as ProductManualResponse[]))),
-      recetas: this.recipesApi.getAll().pipe(catchError(() => of([] as ApiReceta[]))),
+      recetas: this.recipesApi.getAll().pipe(catchError(() => of([] as ApiRecetaListItem[]))),
       presupuesto: this.finanzasApi.getPresupuesto().pipe(catchError(() => of({ monto: null, gastoActual: 0, restante: null, anio: new Date().getFullYear(), mes: new Date().getMonth() + 1 }))),
       tareas: this.tareasApi.getTareas().pipe(catchError(() => of([]))),
     }).pipe(
@@ -93,7 +93,7 @@ export class DashboardApiService {
     };
   }
 
-  private buildRecetas(recetas: ApiReceta[]): DashboardResponse['recetas'] {
+  private buildRecetas(recetas: ApiRecetaListItem[]): DashboardResponse['recetas'] {
     const recetasConDisponibilidad = recetas
       .map(receta => ({
         receta,
@@ -114,7 +114,7 @@ export class DashboardApiService {
     };
   }
 
-  private availabilityPercent(receta: ApiReceta): number {
+  private availabilityPercent(receta: ApiRecetaListItem): number {
     if (receta.ingredientes.length === 0) {
       return 0;
     }

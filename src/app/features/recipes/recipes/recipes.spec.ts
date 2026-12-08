@@ -29,7 +29,7 @@ import {
   Zap,
 } from 'lucide-angular';
 import { Recipes } from './recipes';
-import { RecipesApiService, ApiReceta } from './services/recipes-api.service';
+import { RecipesApiService, ApiReceta, ApiRecetaListItem } from './services/recipes-api.service';
 import { ProductService, ProductManualResponse } from '../../../core/servicios/agregar-producto.service';
 import { AuthService } from '../../../core/auth/auth.service';
 import { PaywallService } from '../../../core/servicios/paywall';
@@ -226,6 +226,39 @@ describe('Recipes', () => {
       expect(el.textContent).toContain('No encontramos recetas con ese criterio.');
       consoleError.mockRestore();
     });
+  });
+
+  it('mapea una receta del listado sin campos de detalle (sin pasos, porciones ni datos de ingrediente)', async () => {
+    const slim: ApiRecetaListItem = {
+      id: 'r-slim',
+      nombre: 'Tortilla de papas',
+      tiempoCoccionMin: 25,
+      dificultad: 'Fácil',
+      imagenUrl: null,
+      calorias: 310.4,
+      proteinas: null,
+      carbohidratos: null,
+      grasas: null,
+      ingredientes: [
+        { nombre: 'Papa', productoNombre: 'Papa blanca', enStock: true },
+        { nombre: 'Huevo', productoNombre: null, enStock: false },
+      ],
+    };
+    const listResponse: ReturnType<RecipesApiService['getAll']> = of([slim]);
+    await setup();
+    recipesApiMock.getAll.mockReturnValue(listResponse);
+    component['loadRecipes']();
+    fixture.detectChanges();
+
+    const recipe = component['allRecipes']()[0];
+    expect(component['allRecipes']().length).toBe(1);
+    expect(recipe.id).toBe('r-slim');
+    expect(recipe.name).toBe('Tortilla de papas');
+    expect(recipe.calories).toBe(310);
+    expect(recipe.timeMinutes).toBe(25);
+    expect(recipe.ingredients.map(i => i.name)).toEqual(['Papa blanca', 'Huevo']);
+    expect(recipe.ingredients.map(i => i.inStock)).toEqual([true, false]);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Tortilla de papas');
   });
 
   it('debería llamar a getProductManual al cargar cuando hay hogarId', async () => {

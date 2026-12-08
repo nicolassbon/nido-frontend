@@ -27,7 +27,7 @@ import {
 import { ElectrodomesticosService } from '../../electrodomesticos/services/electrodomesticos.service';
 import { HogaresApiService, MiembroResponse } from '../../household/hogares-api.service';
 import { environment } from '../../../../environments/environment';
-import { ApiReceta, RecipesApiService } from './services/recipes-api.service';
+import { ApiRecetaListItem, RecipesApiService } from './services/recipes-api.service';
 import { StarRatingComponent } from '../../../shared/ui/star-rating/star-rating';
 import { ProductService } from '../../../core/servicios/agregar-producto.service';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -718,7 +718,7 @@ export class Recipes implements OnInit {
   }
 
   // ── Métodos de la compañera — sin modificar ───────────────
-  private toRecipe(receta: ApiReceta): Recipe {
+  private toRecipe(receta: ApiRecetaListItem): Recipe {
     return {
       id: receta.id,
       name: receta.nombre,
