@@ -2,7 +2,7 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { Register } from './register';
 import { AuthService, type GoogleLoginResponse } from '../../../core/auth/auth.service';
@@ -364,5 +364,90 @@ describe('Register Component', () => {
 
     expect(component.globalError()).toBe('Error al iniciar sesión con Google.');
     expect(component.loading()).toBe(false);
+  });
+
+  describe('server waking notice', () => {
+    const NOTICE = 'Preparando el servidor…';
+    const text = (): string => fixture.nativeElement.textContent;
+    const fillForm = (): void =>
+      component.form.patchValue({
+        nombre: 'Nico',
+        email: 'nico@example.com',
+        password: 'Password1!',
+        confirmPassword: 'Password1!',
+        sexo: 'Masculino',
+        aceptaTerminos: true,
+      });
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('is absent for a fast register and never appears afterwards', () => {
+      const response = new Subject<unknown>();
+      mockAuthService.register.mockReturnValue(response);
+      fillForm();
+
+      component.onSubmit();
+      vi.advanceTimersByTime(500);
+      response.next({ isSilentSuccess: false });
+      response.complete();
+      vi.advanceTimersByTime(60_000);
+      fixture.detectChanges();
+
+      expect(text()).not.toContain(NOTICE);
+    });
+
+    it('appears only after the delay while register is pending and disappears on success', () => {
+      const response = new Subject<unknown>();
+      mockAuthService.register.mockReturnValue(response);
+      fillForm();
+
+      component.onSubmit();
+      vi.advanceTimersByTime(2_999);
+      fixture.detectChanges();
+      expect(text()).not.toContain(NOTICE);
+
+      vi.advanceTimersByTime(1);
+      fixture.detectChanges();
+      expect(text()).toContain(NOTICE);
+      expect(component.loading()).toBe(true);
+
+      response.next({ isSilentSuccess: false });
+      fixture.detectChanges();
+      expect(text()).not.toContain(NOTICE);
+    });
+
+    it('disappears when the pending register fails, keeping the existing error message', () => {
+      const response = new Subject<unknown>();
+      mockAuthService.register.mockReturnValue(response);
+      fillForm();
+
+      component.onSubmit();
+      vi.advanceTimersByTime(3_000);
+      fixture.detectChanges();
+      expect(text()).toContain(NOTICE);
+
+      response.error({ status: 400 });
+      fixture.detectChanges();
+
+      expect(text()).not.toContain(NOTICE);
+      expect(component.globalError()).toBe('Verificá los datos ingresados.');
+      expect(text()).toContain('Verificá los datos ingresados.');
+    });
+
+    it('does not show the notice when the form is invalid and nothing is sent', () => {
+      component.onSubmit();
+      vi.advanceTimersByTime(10_000);
+      fixture.detectChanges();
+
+      expect(mockAuthService.register).not.toHaveBeenCalled();
+      expect(text()).not.toContain(NOTICE);
+    });
   });
 });

@@ -1,7 +1,8 @@
-import { Component, inject, signal, OnInit, OnDestroy } from '@angular/core';
+import { afterNextRender, Component, inject, signal, OnInit, OnDestroy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideAngularModule } from 'lucide-angular';
 import { DomSanitizer } from '@angular/platform-browser';
+import { ApiWarmupService } from '../../core/warmup/api-warmup.service';
 
 interface FaqItem {
   question: string;
@@ -17,6 +18,7 @@ interface FaqItem {
 })
 export class Landing implements OnInit, OnDestroy {
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly apiWarmup = inject(ApiWarmupService);
   readonly heroBg = this.sanitizer.bypassSecurityTrustStyle("url('images/hero.png')");
   readonly scrolled      = signal(false);
   readonly activeSection = signal<string>('inicio');
@@ -47,6 +49,11 @@ export class Landing implements OnInit, OnDestroy {
       answer: 'Sí. Tu información está cifrada y almacenada de forma segura. Nunca compartimos tus datos con terceros bajo ninguna circunstancia.',
     },
   ];
+
+  constructor() {
+    // Wake the (sleeping) API in the background once the landing has rendered.
+    afterNextRender(() => this.apiWarmup.wakeAfterLoad());
+  }
 
   ngOnInit(): void {
     // Oculta la barra de scroll del documento solo mientras la landing está montada.

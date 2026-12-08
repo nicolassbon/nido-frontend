@@ -2,7 +2,7 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import {
   LUCIDE_ICONS,
@@ -339,5 +339,81 @@ describe('Login Component', () => {
     expect(freshComponent.globalError()).toBe(
       'Google Login no está disponible para este origen. Revisá la configuración del cliente.',
     );
+  });
+
+  describe('server waking notice', () => {
+    const NOTICE = 'Preparando el servidor…';
+    const text = (f: ComponentFixture<Login>): string => f.nativeElement.textContent;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('is absent for a fast login and never appears afterwards', () => {
+      const response = new Subject<unknown>();
+      mockAuthService.login.mockReturnValue(response);
+      component.form.patchValue({ email: 'test@example.com', password: 'mypassword' });
+
+      component.onSubmit();
+      vi.advanceTimersByTime(500);
+      response.next({ usuarioId: 'u-1', hogarId: 'h-1', accessToken: 'token-jwt' });
+      response.complete();
+      vi.advanceTimersByTime(60_000);
+      fixture.detectChanges();
+
+      expect(text(fixture)).not.toContain(NOTICE);
+    });
+
+    it('appears only after the delay while login is pending and disappears on success', () => {
+      const response = new Subject<unknown>();
+      mockAuthService.login.mockReturnValue(response);
+      component.form.patchValue({ email: 'test@example.com', password: 'mypassword' });
+
+      component.onSubmit();
+      vi.advanceTimersByTime(2_999);
+      fixture.detectChanges();
+      expect(text(fixture)).not.toContain(NOTICE);
+
+      vi.advanceTimersByTime(1);
+      fixture.detectChanges();
+      expect(text(fixture)).toContain(NOTICE);
+      expect(component.loading()).toBe(true);
+
+      response.next({ usuarioId: 'u-1', hogarId: 'h-1', accessToken: 'token-jwt' });
+      fixture.detectChanges();
+      expect(text(fixture)).not.toContain(NOTICE);
+      expect(router.navigate).toHaveBeenCalledWith(['/']);
+    });
+
+    it('disappears when the pending login fails, keeping the existing error message', () => {
+      const response = new Subject<unknown>();
+      mockAuthService.login.mockReturnValue(response);
+      component.form.patchValue({ email: 'test@example.com', password: 'mypassword' });
+
+      component.onSubmit();
+      vi.advanceTimersByTime(3_000);
+      fixture.detectChanges();
+      expect(text(fixture)).toContain(NOTICE);
+
+      response.error({ status: 401 });
+      fixture.detectChanges();
+
+      expect(text(fixture)).not.toContain(NOTICE);
+      expect(component.globalError()).toBe('Correo o contraseña incorrectos.');
+      expect(text(fixture)).toContain('Correo o contraseña incorrectos.');
+    });
+
+    it('does not show the notice when the form is invalid and nothing is sent', () => {
+      component.onSubmit();
+      vi.advanceTimersByTime(10_000);
+      fixture.detectChanges();
+
+      expect(mockAuthService.login).not.toHaveBeenCalled();
+      expect(text(fixture)).not.toContain(NOTICE);
+    });
   });
 });

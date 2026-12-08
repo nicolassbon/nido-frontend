@@ -2,6 +2,7 @@ import {
   afterNextRender,
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   type ElementRef,
   inject,
   signal,
@@ -13,6 +14,7 @@ import { LucideAngularModule } from 'lucide-angular';
 import { AuthService, type GoogleLoginResponse } from '../../../core/auth/auth.service';
 import { GoogleIdentityService } from '../../../core/auth/google-identity.service';
 import { getSafeApprovedPaymentReturnUrl } from '../../../core/payment-return';
+import { SlowRequestNotice } from '../slow-request-notice';
 
 @Component({
   selector: 'app-login',
@@ -33,6 +35,8 @@ export class Login {
   readonly globalError = signal<string | null>(null);
   readonly submitted = signal(false);
   readonly paymentContinuationFailed = signal(false);
+  private readonly serverNotice = new SlowRequestNotice();
+  readonly serverWaking = this.serverNotice.visible;
   protected readonly paymentReturnUrl = getSafeApprovedPaymentReturnUrl(
     this.router,
     this.route.snapshot.queryParamMap.get('returnUrl'),
@@ -45,6 +49,8 @@ export class Login {
   });
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.serverNotice.stop());
+
     afterNextRender(() => {
       void this.initializeGoogleButton();
     });
@@ -64,15 +70,18 @@ export class Login {
     }
 
     this.loading.set(true);
+    this.serverNotice.start();
     const { email, password } = this.form.getRawValue();
 
     this.auth.login(email, password).subscribe({
       next: () => {
         this.loading.set(false);
+        this.serverNotice.stop();
         this.navigateAfterAuthentication(['/']);
       },
       error: (err) => {
         this.loading.set(false);
+        this.serverNotice.stop();
         if (err.status === 409) {
           this.globalError.set(
             'Esta cuenta se registró con Google y todavía no tiene contraseña. Iniciá sesión con Google, o creá una contraseña desde Configuración.',
@@ -111,14 +120,17 @@ export class Login {
     this.globalError.set(null);
     this.paymentContinuationFailed.set(false);
     this.loading.set(true);
+    this.serverNotice.start();
 
     this.auth.googleLogin(idToken).subscribe({
       next: (response: GoogleLoginResponse) => {
         this.loading.set(false);
+        this.serverNotice.stop();
         this.navigateAfterAuthentication(response.isNewUser ? ['/crear-hogar'] : ['/']);
       },
       error: () => {
         this.loading.set(false);
+        this.serverNotice.stop();
         this.globalError.set('Error al iniciar sesión con Google.');
       },
     });

@@ -16,6 +16,7 @@ import { GoogleIdentityService } from '../../../core/auth/google-identity.servic
 import { validatePhotoFile } from '../../../shared/validators/photo';
 import { NidoSelectComponent, NidoSelectOption } from '../../../shared/ui/form/nido-select/nido-select';
 import { ProgressStepsComponent } from '../../../shared/ui/progress-steps/progress-steps.component';
+import { SlowRequestNotice } from '../slow-request-notice';
 
 export function passwordMatchValidator(control: AbstractControl): ValidationErrors | null {
   const password = control.get('password')?.value;
@@ -39,9 +40,14 @@ export class Register {
   private readonly route = inject(ActivatedRoute);
   private readonly googleButtonHost = viewChild<ElementRef<HTMLElement>>('googleButtonHost');
   private photoObjectUrl: string | null = null;
+  private readonly serverNotice = new SlowRequestNotice();
+  readonly serverWaking = this.serverNotice.visible;
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.clearSelectedPhoto());
+    this.destroyRef.onDestroy(() => {
+      this.clearSelectedPhoto();
+      this.serverNotice.stop();
+    });
 
     afterNextRender(() => {
       void this.initializeGoogleButton();
@@ -153,6 +159,7 @@ export class Register {
     }
 
     this.loading.set(true);
+    this.serverNotice.start();
     const { nombre, email, password, sexo, aceptaTerminos } = this.form.getRawValue();
 
     this.auth.register({
@@ -165,6 +172,7 @@ export class Register {
     }).subscribe({
       next: (response) => {
         this.loading.set(false);
+        this.serverNotice.stop();
 
         if (response.isSilentSuccess) {
           this.form.patchValue({
@@ -180,6 +188,7 @@ export class Register {
       },
       error: (err) => {
         this.loading.set(false);
+        this.serverNotice.stop();
         if (err.status === 400) {
           this.globalError.set('Verificá los datos ingresados.');
         } else {
@@ -217,10 +226,12 @@ export class Register {
     this.submitted.set(false);
     this.globalError.set(null);
     this.loading.set(true);
+    this.serverNotice.start();
 
     this.auth.googleLogin(idToken).subscribe({
       next: (response: GoogleLoginResponse) => {
         this.loading.set(false);
+        this.serverNotice.stop();
         const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
         if (returnUrl) {
           this.router.navigateByUrl(returnUrl);
@@ -232,6 +243,7 @@ export class Register {
       },
       error: () => {
         this.loading.set(false);
+        this.serverNotice.stop();
         this.globalError.set('Error al iniciar sesión con Google.');
       },
     });
