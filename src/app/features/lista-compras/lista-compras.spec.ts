@@ -116,7 +116,7 @@ describe('ListaCompras', () => {
   describe('skeleton de carga', () => {
     function createPending(): Subject<never[]> {
       const pending = new Subject<never[]>();
-      listaService.refresh.mockReturnValue(pending as any);
+      listaService.loadListas.mockReturnValue(pending as any);
       const pendingFixture = TestBed.createComponent(ListaCompras);
       pendingFixture.detectChanges();
       fixture = pendingFixture;
@@ -539,9 +539,9 @@ class FakeListaComprasService {
   readonly sugerencias$ = this.sugerencias.asObservable();
   readonly totalPendiente$ = of(0);
 
-  refresh = vi.fn(() => of([]));
-  refreshHistory = vi.fn(() => of([]));
-  refreshSugerencias = vi.fn(() => of([]));
+  loadListas = vi.fn(() => of([]));
+  loadHistorial = vi.fn(() => of([]));
+  loadSugerencias = vi.fn(() => of([]));
   addToLista = vi.fn();
   createList = vi.fn(() => of([]));
   updateList = vi.fn(() => of([]));

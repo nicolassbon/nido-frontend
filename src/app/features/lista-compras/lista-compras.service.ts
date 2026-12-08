@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { BehaviorSubject, forkJoin, of } from 'rxjs';
-import { catchError, map, switchMap, tap } from 'rxjs/operators';
+import { BehaviorSubject, Observable, forkJoin, of } from 'rxjs';
+import { catchError, finalize, map, shareReplay, switchMap, tap } from 'rxjs/operators';
 import { environment } from '../../../environments/environment';
 
 export interface ShoppingItem {
@@ -80,10 +80,42 @@ export class ListaComprasService {
     map(listas => listas.reduce((acc, l) => acc + l.items.filter(i => !i.checked).length, 0)),
   );
 
+  private readonly entryLoads = new Map<string, Observable<unknown>>();
+
   constructor() {
-    this.refresh().subscribe();
-    this.refreshHistory().subscribe();
-    this.refreshSugerencias().subscribe();
+    this.loadListas().subscribe();
+    this.loadHistorial().subscribe();
+    this.loadSugerencias().subscribe();
+  }
+
+  /**
+   * Page-entry loads. If the same load is already in flight (e.g. the one this service
+   * starts when it is first created) callers share it instead of issuing a second request.
+   * Once it settles, the next call goes to the API again so entering the page shows fresh data.
+   * Refreshes after user actions keep using refresh*() and are never shared.
+   */
+  loadListas() {
+    return this.shareInFlight('listas', () => this.refresh());
+  }
+
+  loadHistorial() {
+    return this.shareInFlight('historial', () => this.refreshHistory());
+  }
+
+  loadSugerencias() {
+    return this.shareInFlight('sugerencias', () => this.refreshSugerencias());
+  }
+
+  private shareInFlight<T>(key: string, request: () => Observable<T>): Observable<T> {
+    const inFlight = this.entryLoads.get(key);
+    if (inFlight) return inFlight as Observable<T>;
+
+    const shared = request().pipe(
+      finalize(() => this.entryLoads.delete(key)),
+      shareReplay(1),
+    );
+    this.entryLoads.set(key, shared);
+    return shared;
   }
 
   get snapshot(): RecipeShoppingList[] {

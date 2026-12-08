@@ -83,14 +83,14 @@ export class ListaCompras implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.service.refresh()
+    this.service.loadListas()
       .pipe(finalize(() => {
         this.isLoadingListas = false;
         this.cdr.markForCheck();
       }))
       .subscribe();
-    this.service.refreshHistory().subscribe();
-    this.service.refreshSugerencias().subscribe();
+    this.service.loadHistorial().subscribe();
+    this.service.loadSugerencias().subscribe();
     this.sub.add(this.catalogoService.getUnidadesMedida().subscribe(unidades => {
       this.unidadesOpts = CatalogoService.toUnidadesOpts(unidades);
       this.cdr.markForCheck();
