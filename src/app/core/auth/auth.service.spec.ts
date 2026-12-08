@@ -497,6 +497,23 @@ describe('AuthService', () => {
       expect(localStorage.getItem(HAD_SESSION_KEY)).toBe('1');
     });
 
+    it('keeps the session flag when another tab logged in while this tab\'s refresh was pending and it returns 401', () => {
+      localStorage.setItem(HAD_SESSION_KEY, '1');
+      const otherTabToken = validToken();
+
+      service.refresh().subscribe({ error: () => undefined });
+      const pending = httpMock.expectOne(`${environment.apiBaseUrl}/auth/refresh`);
+
+      // Otra pestaña inicia sesión: escribe directo en localStorage, sin pasar por esta instancia.
+      localStorage.setItem('accessToken', otherTabToken);
+      localStorage.setItem(HAD_SESSION_KEY, '1');
+
+      pending.flush({}, { status: 401, statusText: 'Unauthorized' });
+
+      expect(localStorage.getItem(HAD_SESSION_KEY)).toBe('1');
+      expect(localStorage.getItem('accessToken')).toBe(otherTabToken);
+    });
+
     it('keeps the marker when the refresh fails for a non-401 reason (server waking, offline)', () => {
       localStorage.setItem(HAD_SESSION_KEY, '1');
 

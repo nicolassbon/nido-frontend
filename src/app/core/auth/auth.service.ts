@@ -353,6 +353,7 @@ export class AuthService {
     }
 
     const requestTokenVersion = this.tokenVersion;
+    const requestStoredToken = this.getToken();
     this.refreshRequest$ = defer(() => this.http
       .post<{ accessToken: string }>(`${this.base}/auth/refresh`, {}, { withCredentials: true }))
       .pipe(
@@ -363,8 +364,10 @@ export class AuthService {
             }
           },
           error: (error: unknown) => {
-            // Un refresh obsoleto no debe borrar el marcador de una sesión posterior.
+            // Un refresh obsoleto no debe borrar el marcador de una sesión posterior, ni de esta
+            // instancia (tokenVersion) ni de otra pestaña (el token guardado cambió).
             if (this.tokenVersion === requestTokenVersion
+              && this.getToken() === requestStoredToken
               && error instanceof HttpErrorResponse && error.status === 401) {
               localStorage.removeItem(HAD_SESSION_KEY);
             }
