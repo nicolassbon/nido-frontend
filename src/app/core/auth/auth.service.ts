@@ -1,7 +1,7 @@
 import { DestroyRef, Injectable, inject, signal, computed } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { defer, finalize, Observable, shareReplay, tap } from 'rxjs';
+import { defer, finalize, Observable, shareReplay, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 export interface JwtPayload {
@@ -68,6 +68,8 @@ export interface AddPasswordRequest {
 }
 
 const TOKEN_KEY = 'accessToken';
+/** Marcador no sensible (sin token ni datos de usuario): hubo una sesión previa en este navegador. */
+export const HAD_SESSION_KEY = 'nido.hadSession';
 export const AUTH_TOKEN_CHANGED_EVENT = 'nido-auth-token-changed';
 
 export interface AuthTokenChangeDetail {
@@ -158,6 +160,10 @@ export class AuthService {
   readonly hasExpiredPremium = computed(() => this.entitlementState().hasExpiredPremium);
 
   constructor() {
+    // Migración: quien inició sesión antes de existir el marcador conserva su token en localStorage.
+    if (this.getToken() && !this.hadSession()) {
+      this.markSession();
+    }
     this.rescheduleEntitlementClock();
     this.destroyRef.onDestroy(() => this.clearEntitlementTimer());
   }
@@ -166,10 +172,19 @@ export class AuthService {
     return localStorage.getItem(TOKEN_KEY);
   }
 
+  private hadSession(): boolean {
+    return localStorage.getItem(HAD_SESSION_KEY) === '1';
+  }
+
+  private markSession(): void {
+    localStorage.setItem(HAD_SESSION_KEY, '1');
+  }
+
   setToken(token: string): void {
     const previousUserId = this.getUserId();
     this.tokenVersion += 1;
     localStorage.setItem(TOKEN_KEY, token);
+    this.markSession();
     this.tokenSignal.set(token);
     this.entitlementClock.set(Date.now());
     this.rescheduleEntitlementClock();
@@ -328,14 +343,30 @@ export class AuthService {
       return this.refreshRequest$;
     }
 
+    // Sin señal de sesión previa la cookie de refresh no existe: evitar el 401 en consola.
+    if (!this.hadSession()) {
+      return throwError(() => new HttpErrorResponse({
+        status: 401,
+        statusText: 'Unauthorized',
+        url: `${this.base}/auth/refresh`,
+      }));
+    }
+
     const requestTokenVersion = this.tokenVersion;
     this.refreshRequest$ = defer(() => this.http
       .post<{ accessToken: string }>(`${this.base}/auth/refresh`, {}, { withCredentials: true }))
       .pipe(
-        tap((res) => {
-          if (this.tokenVersion === requestTokenVersion) {
-            this.setToken(res.accessToken);
-          }
+        tap({
+          next: (res) => {
+            if (this.tokenVersion === requestTokenVersion) {
+              this.setToken(res.accessToken);
+            }
+          },
+          error: (error: unknown) => {
+            if (error instanceof HttpErrorResponse && error.status === 401) {
+              localStorage.removeItem(HAD_SESSION_KEY);
+            }
+          },
         }),
         finalize(() => {
           this.refreshRequest$ = null;
@@ -349,6 +380,7 @@ export class AuthService {
   logout(): Observable<void> {
     return this.http.post<void>(`${this.base}/auth/logout`, {}, { withCredentials: true }).pipe(
       tap(() => {
+        localStorage.removeItem(HAD_SESSION_KEY);
         this.clearToken();
         this.router.navigate(['/login']);
       }),

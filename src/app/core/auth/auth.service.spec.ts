@@ -1,7 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { AuthService, RegisterRequest, RegisterResponse } from './auth.service';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Router } from '@angular/router';
+import { AuthService, HAD_SESSION_KEY, RegisterRequest, RegisterResponse } from './auth.service';
 import { environment } from '../../../environments/environment';
 
 describe('AuthService', () => {
@@ -345,6 +347,8 @@ describe('AuthService', () => {
   });
 
   describe('refresh serialization', () => {
+    beforeEach(() => localStorage.setItem(HAD_SESSION_KEY, '1'));
+
     it('keeps a newer premium token when a delayed refresh returns an older entitlement', () => {
       const oldFreeToken = createToken({
         exp: Math.floor(Date.now() / 1000) + 60,
@@ -374,6 +378,140 @@ describe('AuthService', () => {
       expect(requests).toHaveLength(1);
 
       requests[0].flush({ accessToken: createToken({ exp: Math.floor(Date.now() / 1000) + 60 }) });
+    });
+  });
+
+  describe('previous session marker', () => {
+    const validToken = () => createToken({ exp: Math.floor(Date.now() / 1000) + 60 });
+
+    it('does not call /auth/refresh nor expose an access token when there is no marker', () => {
+      let error: unknown;
+      service.refresh().subscribe({ error: (e) => (error = e) });
+
+      httpMock.expectNone(`${environment.apiBaseUrl}/auth/refresh`);
+      expect(error).toBeInstanceOf(HttpErrorResponse);
+      expect((error as HttpErrorResponse).status).toBe(401);
+      expect(service.getToken()).toBeNull();
+    });
+
+    it('calls /auth/refresh with credentials when the marker exists and restores the session', () => {
+      localStorage.setItem(HAD_SESSION_KEY, '1');
+      const token = validToken();
+      let result: { accessToken: string } | undefined;
+
+      service.refresh().subscribe((res) => (result = res));
+      const req = httpMock.expectOne(`${environment.apiBaseUrl}/auth/refresh`);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.withCredentials).toBe(true);
+      req.flush({ accessToken: token });
+
+      expect(result).toEqual({ accessToken: token });
+      expect(service.getToken()).toBe(token);
+      expect(localStorage.getItem(HAD_SESSION_KEY)).toBe('1');
+    });
+
+    it('sets the marker after a successful password login', () => {
+      service.login('a@b.com', 'pw').subscribe();
+      httpMock.expectOne(`${environment.apiBaseUrl}/auth/login`)
+        .flush({ usuarioId: 'u', hogarId: 'h', accessToken: validToken() });
+
+      expect(localStorage.getItem(HAD_SESSION_KEY)).toBe('1');
+    });
+
+    it('sets the marker after a successful Google login', () => {
+      service.googleLogin('id-token').subscribe();
+      httpMock.expectOne(`${environment.apiBaseUrl}/auth/google-login`)
+        .flush({ usuarioId: 'u', hogarId: 'h', accessToken: validToken(), isNewUser: false });
+
+      expect(localStorage.getItem(HAD_SESSION_KEY)).toBe('1');
+    });
+
+    it('sets the marker after a register that auto-logs in, but not after a silent success', () => {
+      const request: RegisterRequest = {
+        nombre: 'N', email: 'a@b.com', password: 'Password123!', sexo: 'Masculino', foto: null, aceptaTerminos: true,
+      };
+
+      service.register(request).subscribe();
+      httpMock.expectOne(`${environment.apiBaseUrl}/auth/register`).flush({
+        usuarioId: null, hogarId: null, accessToken: null, message: 'ok', isSilentSuccess: true,
+      });
+      expect(localStorage.getItem(HAD_SESSION_KEY)).toBeNull();
+
+      service.register(request).subscribe();
+      httpMock.expectOne(`${environment.apiBaseUrl}/auth/register`).flush({
+        usuarioId: 'u', hogarId: 'h', accessToken: validToken(), message: 'ok', isSilentSuccess: false,
+      });
+      expect(localStorage.getItem(HAD_SESSION_KEY)).toBe('1');
+    });
+
+    it('stores no token or user data in the marker', () => {
+      service.setToken(validToken());
+
+      expect(localStorage.getItem(HAD_SESSION_KEY)).toBe('1');
+    });
+
+    it('clears the marker and the token on logout', () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      service.setToken(validToken());
+
+      service.logout().subscribe();
+      httpMock.expectOne(`${environment.apiBaseUrl}/auth/logout`).flush(null);
+
+      expect(localStorage.getItem(HAD_SESSION_KEY)).toBeNull();
+      expect(service.getToken()).toBeNull();
+      expect(navigate).toHaveBeenCalledWith(['/login']);
+    });
+
+    it('clears the marker when the refresh fails with 401, so the next refresh makes no request', () => {
+      localStorage.setItem(HAD_SESSION_KEY, '1');
+      let error: unknown;
+
+      service.refresh().subscribe({ error: (e) => (error = e) });
+      httpMock.expectOne(`${environment.apiBaseUrl}/auth/refresh`)
+        .flush({}, { status: 401, statusText: 'Unauthorized' });
+
+      expect((error as HttpErrorResponse).status).toBe(401);
+      expect(localStorage.getItem(HAD_SESSION_KEY)).toBeNull();
+
+      service.refresh().subscribe({ error: () => undefined });
+      httpMock.expectNone(`${environment.apiBaseUrl}/auth/refresh`);
+    });
+
+    it('keeps the marker when the refresh fails for a non-401 reason (server waking, offline)', () => {
+      localStorage.setItem(HAD_SESSION_KEY, '1');
+
+      service.refresh().subscribe({ error: () => undefined });
+      httpMock.expectOne(`${environment.apiBaseUrl}/auth/refresh`)
+        .flush({}, { status: 503, statusText: 'Service Unavailable' });
+
+      expect(localStorage.getItem(HAD_SESSION_KEY)).toBe('1');
+    });
+
+    it('keeps the marker when an expired token is cleared locally, so the returning user is restored', () => {
+      localStorage.setItem(HAD_SESSION_KEY, '1');
+      localStorage.setItem('accessToken', createToken({ exp: Math.floor(Date.now() / 1000) - 10 }));
+
+      expect(service.isAuthenticated()).toBe(false);
+      expect(localStorage.getItem(HAD_SESSION_KEY)).toBe('1');
+
+      service.refresh().subscribe({ error: () => undefined });
+      httpMock.expectOne(`${environment.apiBaseUrl}/auth/refresh`).flush({ accessToken: validToken() });
+    });
+
+    it('migrates users logged in before the marker existed: a stored token creates the marker', () => {
+      localStorage.setItem('accessToken', createToken({ exp: Math.floor(Date.now() / 1000) - 10 }));
+
+      const migrated = TestBed.runInInjectionContext(() => new AuthService());
+
+      expect(localStorage.getItem(HAD_SESSION_KEY)).toBe('1');
+      migrated.refresh().subscribe({ error: () => undefined });
+      httpMock.expectOne(`${environment.apiBaseUrl}/auth/refresh`).flush({ accessToken: validToken() });
+    });
+
+    it('does not create the marker at construction when there is no stored token', () => {
+      TestBed.runInInjectionContext(() => new AuthService());
+
+      expect(localStorage.getItem(HAD_SESSION_KEY)).toBeNull();
     });
   });
 });
