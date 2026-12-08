@@ -11,7 +11,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { LucideAngularModule } from 'lucide-angular';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { forkJoin } from 'rxjs';
+import { forkJoin, of } from 'rxjs';
 import {
   Chart,
   LineController,
@@ -268,7 +268,8 @@ export class Finanzas {
       gastosMes:   this.finanzasApi.getGastos(firstDayOfMonth(now), lastDayOfMonth(now)),
       gastosPrev:  this.finanzasApi.getGastos(firstDayOfPrevMonth(now), lastDayOfPrevMonth(now)),
       balance:     this.finanzasApi.getBalance(firstDayOfMonth(now), lastDayOfMonth(now)),
-      modoAhorro:  this.finanzasApi.getModoAhorro(),
+      // Free no tiene modo ahorro: evitar el GET que el backend responde con 403.
+      modoAhorro:  this.authService.isPremium() ? this.finanzasApi.getModoAhorro() : of({ activo: false }),
       miembros:    this.hogaresApi.getMiembros(),
       facturas:    this.finanzasApi.getFacturas(),
       presupuesto: this.finanzasApi.getPresupuesto(),

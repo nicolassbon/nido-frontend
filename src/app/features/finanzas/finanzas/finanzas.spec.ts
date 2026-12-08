@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { appConfig } from '../../../app.config';
 import { Finanzas } from './finanzas';
 import { GastoResponse, FacturaResponse } from '../finanzas-api.service';
@@ -374,6 +374,97 @@ describe('Finanzas', () => {
 
     expect(setModoAhorroSpy).toHaveBeenCalled();
     expect(paywallService.open).not.toHaveBeenCalled();
+  });
+});
+
+// ── carga inicial según plan (S7) ─────────────────────────────────────────
+
+describe('Finanzas · carga inicial de modo ahorro según el plan (S7)', () => {
+  let authService: { isPremium: ReturnType<typeof vi.fn> };
+  let httpMock: HttpTestingController;
+  let consoleError: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(async () => {
+    authService = { isPremium: vi.fn(() => true) };
+    await TestBed.configureTestingModule({
+      imports: [Finanzas],
+      providers: [
+        ...appConfig.providers,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: AuthService,
+          useValue: {
+            getNombre: () => 'Nico',
+            getUserId: () => 'u1',
+            getToken: () => null,
+            isPremium: authService.isPremium,
+          },
+        },
+        { provide: PaywallService, useValue: { open: vi.fn(), close: vi.fn(), isOpen: signal(false) } },
+      ],
+    }).compileComponents();
+    httpMock = TestBed.inject(HttpTestingController);
+    consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => consoleError.mockRestore());
+
+  function crear(isPremium: boolean): Finanzas {
+    authService.isPremium.mockReturnValue(isPremium);
+    const f = TestBed.createComponent(Finanzas);
+    return f.componentInstance;
+  }
+
+  function responderResto(): void {
+    for (const req of httpMock.match(r => r.url.includes('/finanzas/gastos'))) req.flush({ gastos: [], totalPeriodo: 0 });
+    httpMock.expectOne(r => r.url.includes('/finanzas/balance')).flush({ miembros: [], totalPeriodo: 0, totalPersonal: 0, deudas: [] });
+    httpMock.expectOne(r => r.url.includes('/hogares/miembros')).flush([]);
+    httpMock.expectOne(r => r.url.includes('/finanzas/facturas')).flush([]);
+    httpMock.expectOne(r => r.url.includes('/finanzas/presupuesto')).flush({ monto: null, gastoActual: 0, restante: null, anio: 2026, mes: 1 });
+  }
+
+  it('Free: no llama a GET /finanzas/modo-ahorro, carga el resto y deja modo ahorro apagado sin errores', () => {
+    const c = crear(false);
+
+    httpMock.expectNone(r => r.url.endsWith('/finanzas/modo-ahorro'));
+    responderResto();
+
+    expect(c['modoAhorro']()).toBe(false);
+    expect(c['isLoading']()).toBe(false);
+    httpMock.expectNone(r => r.url.includes('/finanzas/modo-ahorro'));
+    expect(consoleError).not.toHaveBeenCalled();
+    httpMock.verify();
+  });
+
+  it('Premium: llama a GET /finanzas/modo-ahorro y, si está activo, carga potencial, insights y alacena', () => {
+    const c = crear(true);
+
+    const req = httpMock.expectOne(r => r.url.endsWith('/finanzas/modo-ahorro'));
+    expect(req.request.method).toBe('GET');
+    req.flush({ activo: true });
+    responderResto();
+
+    expect(c['modoAhorro']()).toBe(true);
+    httpMock.expectOne(r => r.url.endsWith('/finanzas/modo-ahorro/potencial')).flush({ totalPotencial: 0, periodoBaseMeses: 3, categorias: [] });
+    httpMock.expectOne(r => r.url.endsWith('/finanzas/modo-ahorro/insights')).flush({ insights: [] });
+    httpMock.expectOne(r => r.url.endsWith('/finanzas/modo-ahorro/alacena')).flush({ productosDestacados: [], recetasSugeridas: [], totalProductosEnCasa: 0 });
+    expect(c['modoAhorroLoading']()).toBe(false);
+    expect(consoleError).not.toHaveBeenCalled();
+    httpMock.verify();
+  });
+
+  it('Premium con 403 del endpoint (entitlement desfasado): modo ahorro queda apagado, termina de cargar y no registra console.error', () => {
+    const c = crear(true);
+
+    httpMock.expectOne(r => r.url.endsWith('/finanzas/modo-ahorro')).flush(null, { status: 403, statusText: 'Forbidden' });
+    responderResto();
+
+    expect(c['modoAhorro']()).toBe(false);
+    expect(c['isLoading']()).toBe(false);
+    httpMock.expectNone(r => r.url.includes('/finanzas/modo-ahorro/'));
+    expect(consoleError).not.toHaveBeenCalled();
+    httpMock.verify();
   });
 });
 
