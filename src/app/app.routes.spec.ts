@@ -80,6 +80,32 @@ describe('app routes', () => {
     expect(await resolveComponent(children.find((r) => r.path === 'alacena/:id/informacion-nutricional'))).toBe(NutritionScan);
   });
 
+  it('resolves all 27 lazy routes to a component class', async () => {
+    const topLevel = routes.filter((route) => route.redirectTo === undefined);
+    const children = layoutChildren().filter((route) => route.redirectTo === undefined);
+    const expectedKeys = [
+      '', 'login', 'registro', 'olvidaste-contrasena', 'restablecer-contrasena', 'crear-hogar',
+      'equipamiento', 'finalizar-hogar', 'invitacion', 'layout', 'inicio', 'recetas', 'recetas/:id',
+      'alacena', 'alacena/escanear-ticket', 'alacena/:id/informacion-nutricional', 'alacena/:id',
+      'lista-compras', 'electrodomesticos', 'estadisticas', 'perfil', 'configuracion',
+      'agregar-producto', 'finanzas', 'tareas', 'notificaciones', 'planificador',
+    ];
+    const keyOf = (route: Route): string => (route.children !== undefined ? 'layout' : (route.path ?? ''));
+
+    const routed = [...topLevel, ...children];
+    expect(routed).toHaveLength(27);
+    expect(routed.map(keyOf).sort()).toEqual([...expectedKeys].sort());
+
+    const resolved = new Set<unknown>();
+    for (const route of routed) {
+      const component = (await resolveComponent(route)) as { ɵcmp?: unknown };
+      expect(component, `route "${route.path}" must resolve to a component class`).toBeTypeOf('function');
+      expect(component.ɵcmp, `route "${route.path}" must resolve to a component`).toBeDefined();
+      resolved.add(component);
+    }
+    expect(resolved.size, 'every route resolves to its own component').toBe(27);
+  });
+
   it('keeps guards and redirects unchanged', () => {
     const children = layoutChildren();
 

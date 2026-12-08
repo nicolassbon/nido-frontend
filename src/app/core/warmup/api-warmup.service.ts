@@ -14,25 +14,34 @@ const REQUEST_TIMEOUT_MS = 90_000;
  */
 @Injectable({ providedIn: 'root' })
 export class ApiWarmupService {
+  /** True from the moment a ping is scheduled until it fails synchronously; guards double calls in one page. */
+  private scheduled = false;
+
   wakeAfterLoad(): void {
-    if (!this.claimSession()) {
+    if (this.scheduled || this.alreadyPinged()) {
       return;
     }
 
+    this.scheduled = true;
     this.whenLoaded(() => this.whenIdle(() => this.ping()));
   }
 
-  /** Returns true the first time per browser session; storage failures never block the ping. */
-  private claimSession(): boolean {
+  /** True when this browser session already dispatched the ping; storage failures never block it. */
+  private alreadyPinged(): boolean {
     try {
-      if (sessionStorage.getItem(SESSION_KEY)) {
-        return false;
-      }
+      return sessionStorage.getItem(SESSION_KEY) !== null;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Called only once fetch has been dispatched, so a failed attempt is retried on a later visit. */
+  private markPinged(): void {
+    try {
       sessionStorage.setItem(SESSION_KEY, '1');
     } catch {
-      // sessionStorage unavailable: still ping, just without the once-per-session guard.
+      // sessionStorage unavailable: just no once-per-session guard across visits.
     }
-    return true;
   }
 
   private whenLoaded(callback: () => void): void {
@@ -57,13 +66,16 @@ export class ApiWarmupService {
       const url = new URL(HEALTH_PATH, environment.apiBaseUrl).toString();
       // Plain fetch (not HttpClient) so auth interceptors never run; no-cors keeps
       // the call opaque and free of CORS console noise. The response is irrelevant.
-      fetch(url, {
-        mode: 'no-cors',
-        cache: 'no-store',
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      }).catch(() => undefined);
+      const init: RequestInit = { mode: 'no-cors', cache: 'no-store' };
+      // AbortSignal.timeout is missing in older browsers; ping without a deadline there.
+      if (typeof AbortSignal.timeout === 'function') {
+        init.signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+      }
+      fetch(url, init).catch(() => undefined);
+      this.markPinged();
     } catch {
-      // Ignored on purpose.
+      // Ignored on purpose; nothing was dispatched, so allow a later visit to retry.
+      this.scheduled = false;
     }
   }
 }

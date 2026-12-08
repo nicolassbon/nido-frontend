@@ -415,5 +415,75 @@ describe('Login Component', () => {
       expect(mockAuthService.login).not.toHaveBeenCalled();
       expect(text(fixture)).not.toContain(NOTICE);
     });
+
+    it('appears for a slow Google login after the delay and disappears on success', () => {
+      const response = new Subject<GoogleLoginResponse>();
+      mockAuthService.googleLogin.mockReturnValue(response);
+
+      mockGoogleIdentityService.emitCredential('real-google-id-token');
+      vi.advanceTimersByTime(2_999);
+      fixture.detectChanges();
+      expect(text(fixture)).not.toContain(NOTICE);
+
+      vi.advanceTimersByTime(1);
+      fixture.detectChanges();
+      expect(text(fixture)).toContain(NOTICE);
+      expect(component.loading()).toBe(true);
+
+      response.next({ usuarioId: 'u-google', hogarId: 'h-google', accessToken: 'token', isNewUser: false });
+      fixture.detectChanges();
+      expect(text(fixture)).not.toContain(NOTICE);
+      expect(router.navigate).toHaveBeenCalledWith(['/']);
+    });
+
+    it('disappears when the pending Google login fails, keeping the existing error message', () => {
+      const response = new Subject<GoogleLoginResponse>();
+      mockAuthService.googleLogin.mockReturnValue(response);
+
+      mockGoogleIdentityService.emitCredential('real-google-id-token');
+      vi.advanceTimersByTime(3_000);
+      fixture.detectChanges();
+      expect(text(fixture)).toContain(NOTICE);
+
+      response.error({ status: 400 });
+      fixture.detectChanges();
+
+      expect(text(fixture)).not.toContain(NOTICE);
+      expect(component.globalError()).toBe('Error al iniciar sesión con Google.');
+      expect(text(fixture)).toContain('Error al iniciar sesión con Google.');
+    });
+
+    it('is absent for a fast Google login', () => {
+      const response = new Subject<GoogleLoginResponse>();
+      mockAuthService.googleLogin.mockReturnValue(response);
+
+      mockGoogleIdentityService.emitCredential('real-google-id-token');
+      vi.advanceTimersByTime(500);
+      response.next({ usuarioId: 'u-google', hogarId: 'h-google', accessToken: 'token', isNewUser: false });
+      response.complete();
+      vi.advanceTimersByTime(60_000);
+      fixture.detectChanges();
+
+      expect(text(fixture)).not.toContain(NOTICE);
+    });
+
+    it('never shows the notice after the component is destroyed mid-login', () => {
+      mockAuthService.login.mockReturnValue(new Subject<unknown>());
+      component.form.patchValue({ email: 'test@example.com', password: 'mypassword' });
+      component.onSubmit();
+      fixture.destroy();
+
+      vi.advanceTimersByTime(60_000);
+      expect(component.serverWaking()).toBe(false);
+    });
+
+    it('never shows the notice after the component is destroyed mid Google login', () => {
+      mockAuthService.googleLogin.mockReturnValue(new Subject<GoogleLoginResponse>());
+      mockGoogleIdentityService.emitCredential('real-google-id-token');
+      fixture.destroy();
+
+      vi.advanceTimersByTime(60_000);
+      expect(component.serverWaking()).toBe(false);
+    });
   });
 });
