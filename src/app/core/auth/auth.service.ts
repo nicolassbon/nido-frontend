@@ -363,7 +363,9 @@ export class AuthService {
             }
           },
           error: (error: unknown) => {
-            if (error instanceof HttpErrorResponse && error.status === 401) {
+            // Un refresh obsoleto no debe borrar el marcador de una sesión posterior.
+            if (this.tokenVersion === requestTokenVersion
+              && error instanceof HttpErrorResponse && error.status === 401) {
               localStorage.removeItem(HAD_SESSION_KEY);
             }
           },

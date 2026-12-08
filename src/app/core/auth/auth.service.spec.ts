@@ -477,6 +477,26 @@ describe('AuthService', () => {
       httpMock.expectNone(`${environment.apiBaseUrl}/auth/refresh`);
     });
 
+    it('keeps the session flag when a stale in-flight refresh returns 401 after a newer login', () => {
+      localStorage.setItem(HAD_SESSION_KEY, '1');
+      const freshToken = validToken();
+      let error: unknown;
+
+      service.refresh().subscribe({ error: (e) => (error = e) });
+      const staleRefresh = httpMock.expectOne(`${environment.apiBaseUrl}/auth/refresh`);
+
+      service.login('a@b.com', 'pw').subscribe();
+      httpMock.expectOne(`${environment.apiBaseUrl}/auth/login`)
+        .flush({ usuarioId: 'u', hogarId: 'h', accessToken: freshToken });
+
+      staleRefresh.flush({}, { status: 401, statusText: 'Unauthorized' });
+
+      expect((error as HttpErrorResponse).status).toBe(401);
+      expect(service.isAuthenticated()).toBe(true);
+      expect(service.getToken()).toBe(freshToken);
+      expect(localStorage.getItem(HAD_SESSION_KEY)).toBe('1');
+    });
+
     it('keeps the marker when the refresh fails for a non-401 reason (server waking, offline)', () => {
       localStorage.setItem(HAD_SESSION_KEY, '1');
 
