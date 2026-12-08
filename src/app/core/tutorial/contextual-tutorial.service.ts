@@ -1,5 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { catchError, of, take } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationStart, Router } from '@angular/router';
+import { catchError, filter, of, take } from 'rxjs';
 import { driver, DriveStep, Driver } from 'driver.js';
 import {
   OnboardingApiService,
@@ -173,6 +175,7 @@ const TUTORIALS: TutorialDefinition[] = [
 @Injectable({ providedIn: 'root' })
 export class ContextualTutorialService {
   private readonly api = inject(OnboardingApiService);
+  private readonly router = inject(Router);
   private readonly state = signal<TutorialUsuarioState | null>(null);
   private readonly loadingState = signal(false);
   private readonly activeDriver = signal<Driver | null>(null);
@@ -186,6 +189,16 @@ export class ContextualTutorialService {
 
   readonly hasCurrentTutorial = computed(() => this.currentDefinition() !== null);
   readonly isRunning = computed(() => this.activeDriver()?.isActive() ?? false);
+
+  constructor() {
+    // A tour belongs to the screen it was opened on: leaving it closes the popover.
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationStart),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.closeOnNavigation());
+  }
 
   handleRoute(url: string): void {
     const definition = this.findDefinition(url);
@@ -202,8 +215,27 @@ export class ContextualTutorialService {
     window.setTimeout(() => this.start(definition, true), 80);
   }
 
+  private closeOnNavigation(): void {
+    const instance = this.activeDriver();
+    if (!instance) return;
+
+    // Not dismissed by the user, so it is not marked completed: it may open again on return.
+    const module = this.currentDefinition()?.module;
+    if (module) this.autoStarted.delete(module);
+    this.destroyDriver(instance);
+  }
+
+  // driver.js only fires onDestroyed once the first step finished animating, so a tour closed
+  // earlier would otherwise keep the scroll lock and the active driver.
+  private destroyDriver(instance: Driver): void {
+    instance.destroy();
+    this.unlockTutorialScroll();
+    this.activeDriver.set(null);
+  }
+
   private startIfPending(definition: TutorialDefinition): void {
     if (this.currentDefinition()?.module !== definition.module) return;
+    if (this.router.getCurrentNavigation()) return;
     if (this.autoStarted.has(definition.module)) return;
     this.ensureState((state) => {
       if (state[COMPLETED_FIELD[definition.module]]) return;
@@ -260,11 +292,11 @@ export class ContextualTutorialService {
       },
       onDoneClick: (_element, _step, opts) => {
         markCompleted();
-        opts.driver.destroy();
+        this.destroyDriver(opts.driver);
       },
       onCloseClick: (_element, _step, opts) => {
         markCompleted();
-        opts.driver.destroy();
+        this.destroyDriver(opts.driver);
       },
       onDestroyed: () => {
         this.unlockTutorialScroll();
