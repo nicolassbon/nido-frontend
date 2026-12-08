@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { LucideAngularModule } from 'lucide-angular';
-import { switchMap, timer } from 'rxjs';
+import { EMPTY, Subject, catchError, merge, switchMap, take, timer } from 'rxjs';
 import { HogaresApiService } from '../hogares-api.service';
 import { AuthService } from '../../../core/auth/auth.service';
 import { OnboardingApiService } from '../../onboarding/onboarding-api.service';
@@ -59,6 +59,9 @@ export class CreateHousehold {
   readonly saving          = signal(false);
   readonly saveErrorMsg    = signal('');
 
+  /** Emits when an invitation was sent: only then is someone expected to join. */
+  private readonly invitationSent$ = new Subject<void>();
+
   onLogoClick(event: Event): void {
     event.stopPropagation();
     this.showLeaveModal.set(true);
@@ -87,8 +90,13 @@ export class CreateHousehold {
       },
     ]);
 
-    timer(0, 5000).pipe(
-      switchMap(() => this.hogaresApi.getMiembros()),
+    // One load on entering the step; poll every 5 s only after an invitation was
+    // sent (waiting for the invitee to join). Stops when the component is destroyed.
+    merge(
+      timer(0),
+      this.invitationSent$.pipe(take(1), switchMap(() => timer(5000, 5000))),
+    ).pipe(
+      switchMap(() => this.hogaresApi.getMiembros().pipe(catchError(() => EMPTY))),
       takeUntilDestroyed(),
     ).subscribe({
       next: (miembros) => {
@@ -143,7 +151,10 @@ export class CreateHousehold {
 
     this.inviteState.set('loading');
     this.hogaresApi.invitar(email).subscribe({
-      next: () => this.inviteState.set('success'),
+      next: () => {
+        this.inviteState.set('success');
+        this.invitationSent$.next();
+      },
       error: (err) => {
         this.inviteErrorMsg.set(err.error?.message ?? 'Error al enviar la invitación.');
         this.inviteState.set('error');

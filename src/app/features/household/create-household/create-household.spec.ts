@@ -97,6 +97,78 @@ describe('CreateHousehold', () => {
     }
   });
 
+  describe('polling de miembros (S6)', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('consulta miembros una sola vez y no hace polling si no se envió ninguna invitación', () => {
+      vi.useFakeTimers();
+      fixture = TestBed.createComponent(CreateHousehold);
+      fixture.detectChanges();
+
+      vi.advanceTimersByTime(30_000);
+
+      expect(mockHogaresApi.getMiembros).toHaveBeenCalledTimes(1);
+    });
+
+    it('tras enviar una invitación consulta miembros cada 5 s', () => {
+      vi.useFakeTimers();
+      fixture = TestBed.createComponent(CreateHousehold);
+      fixture.detectChanges();
+      vi.advanceTimersByTime(12_000);
+      expect(mockHogaresApi.getMiembros).toHaveBeenCalledTimes(1);
+
+      fixture.componentInstance.inviteEmail.set('nuevo@test.com');
+      fixture.componentInstance.submitInvite();
+      vi.advanceTimersByTime(4_999);
+      expect(mockHogaresApi.getMiembros).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(1);
+      expect(mockHogaresApi.getMiembros).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(5_000);
+      expect(mockHogaresApi.getMiembros).toHaveBeenCalledTimes(3);
+    });
+
+    it('una invitación fallida no inicia el polling', () => {
+      mockHogaresApi.invitar.mockReturnValue(throwError(() => ({ error: { message: 'x' } })));
+      vi.useFakeTimers();
+      fixture = TestBed.createComponent(CreateHousehold);
+      fixture.detectChanges();
+
+      fixture.componentInstance.inviteEmail.set('nuevo@test.com');
+      fixture.componentInstance.submitInvite();
+      vi.advanceTimersByTime(30_000);
+
+      expect(mockHogaresApi.getMiembros).toHaveBeenCalledTimes(1);
+    });
+
+    it('el polling se detiene al destruir el componente', () => {
+      vi.useFakeTimers();
+      fixture = TestBed.createComponent(CreateHousehold);
+      fixture.detectChanges();
+      fixture.componentInstance.inviteEmail.set('nuevo@test.com');
+      fixture.componentInstance.submitInvite();
+      vi.advanceTimersByTime(5_000);
+      expect(mockHogaresApi.getMiembros).toHaveBeenCalledTimes(2);
+
+      fixture.destroy();
+      vi.advanceTimersByTime(30_000);
+
+      expect(mockHogaresApi.getMiembros).toHaveBeenCalledTimes(2);
+    });
+
+    it('un error en la consulta inicial no impide el polling posterior a la invitación', () => {
+      mockHogaresApi.getMiembros.mockReturnValueOnce(throwError(() => new Error('cold start')));
+      vi.useFakeTimers();
+      fixture = TestBed.createComponent(CreateHousehold);
+      fixture.detectChanges();
+
+      fixture.componentInstance.inviteEmail.set('nuevo@test.com');
+      fixture.componentInstance.submitInvite();
+      vi.advanceTimersByTime(5_000);
+
+      expect(mockHogaresApi.getMiembros).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('removeMember() elimina al miembro aceptado y cierra el menú', () => {
     fixture = TestBed.createComponent(CreateHousehold);
     const comp = fixture.componentInstance;
