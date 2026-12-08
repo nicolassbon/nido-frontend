@@ -14,6 +14,9 @@ import { NutritionScan } from './features/alacena/nutrition-scan/nutrition-scan'
 import { ProductDetail } from './features/alacena/product-detail/product-detail';
 import { Planificador } from './features/planificador/planificador/planificador';
 
+// Cold runs transform and import every lazy chunk; the 5 s default is too tight.
+const LAZY_IMPORT_TIMEOUT_MS = 60_000;
+
 const layoutChildren = (): Route[] =>
   routes.find((route) => route.path === '' && route.children !== undefined)?.children ?? [];
 
@@ -78,7 +81,7 @@ describe('app routes', () => {
     expect(await resolveComponent(children.find((r) => r.path === 'alacena/:id'))).toBe(ProductDetail);
     expect(await resolveComponent(children.find((r) => r.path === 'alacena/escanear-ticket'))).toBe(TicketScan);
     expect(await resolveComponent(children.find((r) => r.path === 'alacena/:id/informacion-nutricional'))).toBe(NutritionScan);
-  });
+  }, LAZY_IMPORT_TIMEOUT_MS);
 
   it('resolves all 27 lazy routes to a component class', async () => {
     const topLevel = routes.filter((route) => route.redirectTo === undefined);
@@ -96,15 +99,16 @@ describe('app routes', () => {
     expect(routed).toHaveLength(27);
     expect(routed.map(keyOf).sort()).toEqual([...expectedKeys].sort());
 
+    const components = (await Promise.all(routed.map((route) => resolveComponent(route)))) as { ɵcmp?: unknown }[];
     const resolved = new Set<unknown>();
-    for (const route of routed) {
-      const component = (await resolveComponent(route)) as { ɵcmp?: unknown };
+    components.forEach((component, index) => {
+      const route = routed[index];
       expect(component, `route "${route.path}" must resolve to a component class`).toBeTypeOf('function');
       expect(component.ɵcmp, `route "${route.path}" must resolve to a component`).toBeDefined();
       resolved.add(component);
-    }
+    });
     expect(resolved.size, 'every route resolves to its own component').toBe(27);
-  });
+  }, LAZY_IMPORT_TIMEOUT_MS);
 
   it('keeps guards and redirects unchanged', () => {
     const children = layoutChildren();
