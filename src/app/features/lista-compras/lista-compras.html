@@ -251,7 +251,12 @@
 
   <div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
   <div class="flex flex-col gap-5 min-w-0">
-  @if (listas.length === 0) {
+  @if (isLoadingListas && listas.length === 0) {
+    <section data-skeleton="lista-compras" class="bg-white/[0.51] rounded-[14px] shadow-[0_1px_4px_rgba(38,63,48,0.07)] flex flex-col gap-4 px-5 py-5">
+      <app-skeleton width="40%" height="1.25rem" />
+      <app-skeleton label="" [lines]="5" height="2.5rem" />
+    </section>
+  } @else if (listas.length === 0) {
     <section class="bg-white/[0.51] rounded-[14px] shadow-[0_1px_4px_rgba(38,63,48,0.07)] flex flex-col items-center justify-center gap-4 px-5 py-12 text-center sm:px-8 sm:py-16">
       <lucide-icon name="shopping-cart" [size]="48" class="text-nido-brown/30" />
       <div>

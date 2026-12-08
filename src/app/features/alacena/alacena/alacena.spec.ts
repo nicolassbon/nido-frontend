@@ -345,4 +345,44 @@ describe('Alacena', () => {
       expect(card.textContent).toContain('Dulce de Leche');
     });
   });
+  describe('loading skeleton', () => {
+    it('shows the accessible skeleton instead of the empty state while the stock loads', () => {
+      const fixture = TestBed.createComponent(Alacena);
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(el.querySelector('[data-skeleton="alacena"] [aria-busy="true"]')).not.toBeNull();
+      expect(el.textContent).toContain('Cargando…');
+      expect(el.textContent).not.toContain('Tu alacena está vacía.');
+    });
+
+    it('replaces the skeleton with the products once they arrive', () => {
+      const fixture = TestBed.createComponent(Alacena);
+      fixture.detectChanges();
+      const component = fixture.componentInstance;
+
+      component['products'].set([{
+        id: 'stock-1', name: 'Dulce de Leche', image: '', location: 'Alacena', expiryDate: '',
+        quantity: 1, unit: 'unidad', packagesCount: 1,
+      }]);
+      component['isLoadingProducts'].set(false);
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(el.querySelector('[data-skeleton="alacena"]')).toBeNull();
+      expect(el.textContent).toContain('Dulce de Leche');
+    });
+
+    it('keeps the empty state once loading ends with no products', () => {
+      const fixture = TestBed.createComponent(Alacena);
+      fixture.detectChanges();
+
+      fixture.componentInstance['isLoadingProducts'].set(false);
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(el.querySelector('[data-skeleton="alacena"]')).toBeNull();
+      expect(el.textContent).toContain('Tu alacena está vacía.');
+    });
+  });
 });

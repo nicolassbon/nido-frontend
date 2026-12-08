@@ -5,10 +5,11 @@ import { environment } from '../../../../environments/environment';
 import { AuthService } from '../../../core/auth/auth.service';
 import { DashboardApiService, DashboardResponse } from './dashboard-api.service';
 import { InsightsPanel } from '../insights/insights-panel';
+import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
 
 @Component({
   selector: 'app-home',
-  imports: [RouterLink, LucideAngularModule, InsightsPanel],
+  imports: [RouterLink, LucideAngularModule, InsightsPanel, Skeleton],
   templateUrl: './home.html',
   styleUrl: './home.scss',
 })

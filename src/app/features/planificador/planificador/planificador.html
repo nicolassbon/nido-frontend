@@ -25,9 +25,9 @@
   </header>
 
   @if (isLoading()) {
-    <section class="plan-loading">
-      <span class="plan-spinner"></span>
-      <p>Cargando planificador...</p>
+    <section data-skeleton="planificador" class="flex flex-col gap-3">
+      <app-skeleton height="2.5rem" />
+      <app-skeleton label="" [lines]="3" height="6rem" />
     </section>
   } @else {
     @if (errorMessage()) {

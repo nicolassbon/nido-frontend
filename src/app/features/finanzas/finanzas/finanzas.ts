@@ -29,6 +29,7 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { HogaresApiService, MiembroResponse } from '../../household/hogares-api.service';
 import { PaywallService } from '../../../core/servicios/paywall';
 import { Avatar } from '../../../shared/ui/avatar/avatar';
+import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
 import {
   FinanzasApiService,
   GastoResponse,
@@ -122,7 +123,7 @@ function emptyFacturaForm(): NuevaFacturaForm {
 
 @Component({
   selector: 'app-finanzas',
-  imports: [LucideAngularModule, FormsModule, NidoDatepickerComponent, Avatar],
+  imports: [LucideAngularModule, FormsModule, NidoDatepickerComponent, Avatar, Skeleton],
   templateUrl: './finanzas.html',
 })
 export class Finanzas {

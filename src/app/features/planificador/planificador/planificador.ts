@@ -16,6 +16,7 @@ import { HogaresApiService, MiembroResponse } from '../../household/hogares-api.
 import { TareasApiService } from '../../tareas/services/tareas-api.service';
 
 import { NidoTimepickerComponent } from '../../../shared/ui/form/nido-timepicker/nido-timepicker';
+import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
 
 type TipoComida = 'desayuno' | 'almuerzo' | 'cena' | 'tarea';
 
@@ -31,7 +32,7 @@ interface SlotModal {
 @Component({
   selector: 'app-planificador',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, NidoTimepickerComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, NidoTimepickerComponent, Skeleton],
   templateUrl: './planificador.html',
   styleUrl: './planificador.scss',
 })

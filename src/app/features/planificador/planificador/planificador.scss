@@ -124,16 +124,6 @@
   background: #87664f;
 }
 
-.plan-loading {
-  min-height: 360px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  color: var(--muted);
-}
-
 .plan-error,
 .modal-error {
   border: 1px solid rgba(180, 76, 60, 0.25);

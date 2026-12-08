@@ -2,11 +2,12 @@ import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, OnIni
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { forkJoin, Subscription } from 'rxjs';
-import { switchMap } from 'rxjs/operators';
+import { finalize, switchMap } from 'rxjs/operators';
 import { LucideAngularModule } from 'lucide-angular';
 import { ListaComprasService, RecipeShoppingList, ShoppingHistoryItem, ShoppingItem, SugerenciaNido } from './lista-compras.service';
 import { CatalogoService } from '../../core/servicios/catalogo.service';
 import { NidoSelectComponent, NidoSelectOption } from '../../shared/ui/form/nido-select/nido-select';
+import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { AlacenaApiService, CreateStockItemRequest } from '../alacena/alacena-api.service';
 import { ComparadorApiService, ComparedProduct } from './comparador-api.service';
 import { AuthService } from '../../core/auth/auth.service';
@@ -19,7 +20,7 @@ const TELEGRAM_ALL_PENDING_OPTION = '__telegram_all_pending__';
   selector: 'app-lista-compras',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, LucideAngularModule, RouterModule, NidoSelectComponent],
+  imports: [FormsModule, LucideAngularModule, RouterModule, NidoSelectComponent, Skeleton],
   templateUrl: './lista-compras.html',
 })
 export class ListaCompras implements OnInit, OnDestroy {
@@ -38,6 +39,7 @@ export class ListaCompras implements OnInit, OnDestroy {
   protected addedSugerenciaIds = new Set<string>();
   protected totalPendiente = 0;
   protected errorMessage: string | null = null;
+  protected isLoadingListas = true;
 
   protected showListForm = false;
   protected listName = '';
@@ -81,7 +83,12 @@ export class ListaCompras implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.service.refresh().subscribe();
+    this.service.refresh()
+      .pipe(finalize(() => {
+        this.isLoadingListas = false;
+        this.cdr.markForCheck();
+      }))
+      .subscribe();
     this.service.refreshHistory().subscribe();
     this.service.refreshSugerencias().subscribe();
     this.sub.add(this.catalogoService.getUnidadesMedida().subscribe(unidades => {

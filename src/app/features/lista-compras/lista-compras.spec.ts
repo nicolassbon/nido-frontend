@@ -113,6 +113,59 @@ describe('ListaCompras', () => {
     fixture.detectChanges();
   });
 
+  describe('skeleton de carga', () => {
+    function createPending(): Subject<never[]> {
+      const pending = new Subject<never[]>();
+      listaService.refresh.mockReturnValue(pending as any);
+      const pendingFixture = TestBed.createComponent(ListaCompras);
+      pendingFixture.detectChanges();
+      fixture = pendingFixture;
+      component = pendingFixture.componentInstance;
+      return pending;
+    }
+
+    it('muestra el skeleton accesible en lugar del estado vacío mientras cargan las listas', () => {
+      createPending();
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(el.querySelector('[data-skeleton="lista-compras"] [aria-busy="true"]')).not.toBeNull();
+      expect(el.textContent).toContain('Cargando…');
+      expect(el.textContent).not.toContain('Todavia no hay listas');
+    });
+
+    it('reemplaza el skeleton por las listas cuando llegan los datos', () => {
+      const pending = createPending();
+      listaService.emitLists([shoppingList('lista-1', 'Receta A', [])]);
+      pending.next([]);
+      pending.complete();
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(el.querySelector('[data-skeleton="lista-compras"]')).toBeNull();
+      expect(el.textContent).toContain('Receta A');
+    });
+
+    it('mantiene el estado vacío cuando la carga termina sin listas', () => {
+      const pending = createPending();
+      pending.next([]);
+      pending.complete();
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(el.querySelector('[data-skeleton="lista-compras"]')).toBeNull();
+      expect(el.textContent).toContain('Todavia no hay listas');
+    });
+
+    it('no muestra el skeleton si ya hay listas cargadas mientras se refresca', () => {
+      listaService.emitLists([shoppingList('lista-1', 'Receta A', [])]);
+      createPending();
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(el.querySelector('[data-skeleton="lista-compras"]')).toBeNull();
+      expect(el.textContent).toContain('Receta A');
+    });
+  });
+
   it('al tildar un item de la lista, lo marca comprado y lo pasa directo a la alacena', () => {
     listaService.emitLists([
       shoppingList('lista-1', 'Receta A', [

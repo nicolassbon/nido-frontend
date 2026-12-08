@@ -3,6 +3,7 @@ import { NgClass } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { LucideAngularModule } from 'lucide-angular';
 import { InsightsApiService, InsightsHogarResponse } from './insights-api.service';
+import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
 
 interface DonutSlice {
   label: string;
@@ -30,7 +31,7 @@ interface RecetaTopBar {
 @Component({
   selector: 'app-insights-panel',
   standalone: true,
-  imports: [RouterLink, LucideAngularModule],
+  imports: [RouterLink, LucideAngularModule, Skeleton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './insights-panel.html',
 })

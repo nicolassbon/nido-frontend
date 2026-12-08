@@ -26,8 +26,16 @@
 
   <!-- ══ LOADING ═══════════════════════════════════════════════════════════════ -->
   @if (isLoading()) {
-    <div class="flex items-center justify-center py-20">
-      <div class="w-8 h-8 rounded-full border-2 border-nido-green border-t-transparent animate-spin"></div>
+    <div data-skeleton="finanzas" class="flex flex-col gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        @for (card of [1, 2, 3]; track card) {
+          <div class="flex items-center gap-4 rounded-[18px] border border-nido-border/50 bg-white/[0.51] p-5">
+            <app-skeleton [label]="$first ? 'Cargando…' : ''" shape="circle" width="2.75rem" height="2.75rem" />
+            <app-skeleton label="" class="flex-1" [lines]="2" height="0.9rem" />
+          </div>
+        }
+      </div>
+      <app-skeleton label="" height="16rem" />
     </div>
   } @else {
 

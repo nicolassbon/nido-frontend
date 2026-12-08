@@ -15,6 +15,7 @@ import { TareasApiService, TareaResponse, DistribucionSemanalResponse, Gamificac
 import { HogaresApiService, MiembroResponse } from '../household/hogares-api.service';
 import { NidoDatepickerComponent } from '../../shared/ui/form/nido-datepicker/nido-datepicker';
 import { NidoSelectComponent, NidoSelectOption } from '../../shared/ui/form/nido-select/nido-select';
+import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { AuthService } from '../../core/auth/auth.service';
 import { forkJoin, of, switchMap, catchError } from 'rxjs';
 import { getCompanionInfo } from '../../shared/constants/companion-metadata';
@@ -22,7 +23,7 @@ import { getCompanionInfo } from '../../shared/constants/companion-metadata';
 @Component({
   selector: 'app-tareas',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, NidoDatepickerComponent, NidoSelectComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, NidoDatepickerComponent, NidoSelectComponent, Skeleton],
   templateUrl: './tareas.html',
   styleUrl: './tareas.scss',
 })

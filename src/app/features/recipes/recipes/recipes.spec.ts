@@ -2,7 +2,7 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import {
   AlarmClock,
@@ -173,6 +173,59 @@ describe('Recipes', () => {
   it('debería crearse correctamente', async () => {
     await setup();
     expect(component).toBeTruthy();
+  });
+
+  describe('skeleton de carga', () => {
+    it('muestra el skeleton accesible en lugar del estado vacío mientras cargan las recetas', async () => {
+      await setup();
+      fixture.detectChanges();
+      const pending = new Subject<ApiReceta[]>();
+      recipesApiMock.getAll.mockReturnValue(pending);
+      component['loadRecipes']();
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('[data-skeleton="recetas"] [aria-busy="true"]')).not.toBeNull();
+      expect(el.textContent).toContain('Cargando…');
+      expect(el.textContent).not.toContain('No encontramos recetas con ese criterio.');
+    });
+
+    it('reemplaza el skeleton por las recetas cuando llegan los datos', async () => {
+      await setup();
+      fixture.detectChanges();
+      const pending = new Subject<ApiReceta[]>();
+      recipesApiMock.getAll.mockReturnValue(pending);
+      component['loadRecipes']();
+      pending.next([mockRecetaArroz]);
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('[data-skeleton="recetas"]')).toBeNull();
+      expect(el.textContent).toContain('Arroz con leche');
+    });
+
+    it('mantiene el estado vacío cuando la carga termina sin recetas', async () => {
+      await setup([], []);
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('[data-skeleton="recetas"]')).toBeNull();
+      expect(el.textContent).toContain('No encontramos recetas con ese criterio.');
+    });
+
+    it('quita el skeleton y mantiene el estado vacío cuando la carga falla', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await setup();
+      fixture.detectChanges();
+      recipesApiMock.getAll.mockReturnValue(throwError(() => new Error('boom')));
+      component['loadRecipes']();
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('[data-skeleton="recetas"]')).toBeNull();
+      expect(el.textContent).toContain('No encontramos recetas con ese criterio.');
+      consoleError.mockRestore();
+    });
   });
 
   it('debería llamar a getProductManual al cargar cuando hay hogarId', async () => {

@@ -1,0 +1,35 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.skeleton-bar {
+  display: block;
+  max-width: 100%;
+  border-radius: 0.5rem;
+  // Theme variables swap under `.dark`, so the tint follows dark mode.
+  background: color-mix(in srgb, var(--color-nido-brown, #7a6a5a) 18%, transparent);
+}
+
+.skeleton-bar--circle {
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+// Pulse only for users who have not asked for reduced motion.
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton-bar {
+    animation: skeleton-pulse 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}

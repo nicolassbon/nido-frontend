@@ -36,6 +36,7 @@ import { PerfilApiService } from '../../perfil/perfil-api.service';
 import { AssistantRecipeContext, RecetaAsistenteComponent } from './receta-asistente.component';
 import { NidoSelectComponent, NidoSelectOption } from '../../../shared/ui/form/nido-select/nido-select';
 import { Avatar } from '../../../shared/ui/avatar/avatar';
+import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
 
 type Difficulty = 'Fácil' | 'Medio' | 'Difícil';
 type FilterOption = 'Todos' | 'Guardadas' | Difficulty;
@@ -166,7 +167,7 @@ const APPLIANCE_ALIASES: Record<string, string[]> = {
 
 @Component({
   selector: 'app-recipes',
-  imports: [LucideAngularModule, FormsModule, RouterModule, StarRatingComponent, NidoSelectComponent, Avatar, RecetaAsistenteComponent],
+  imports: [LucideAngularModule, FormsModule, RouterModule, StarRatingComponent, NidoSelectComponent, Avatar, RecetaAsistenteComponent, Skeleton],
   templateUrl: './recipes.html',
   styleUrl: './recipes.scss',
 })
@@ -214,6 +215,7 @@ export class Recipes implements OnInit {
   protected readonly excludeMissingAppliances = signal(false);
   protected readonly filterByIngredients      = signal(false);
   protected readonly isLoadingIa              = signal(false);
+  protected readonly isLoadingRecipes         = signal(true);
   protected readonly iaErrorMessage           = signal<string | null>(null);
   private readonly iaRecipeIds                = signal<Set<string> | null>(null);
 
@@ -325,13 +327,18 @@ export class Recipes implements OnInit {
   }
 
   private loadRecipes(): void {
+    this.isLoadingRecipes.set(true);
     this.recipesApi.getAll()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: recetas => this.allRecipes.set(
-          recetas.map(r => this.toRecipe(r))
-        ),
-        error: err => console.error('Error cargando recetas', err),
+        next: recetas => {
+          this.allRecipes.set(recetas.map(r => this.toRecipe(r)));
+          this.isLoadingRecipes.set(false);
+        },
+        error: err => {
+          console.error('Error cargando recetas', err);
+          this.isLoadingRecipes.set(false);
+        },
       });
   }
 

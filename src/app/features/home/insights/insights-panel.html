@@ -1,17 +1,16 @@
 @if (loading()) {
   <section class="bg-white/[0.51] rounded-[14px] px-5 py-5 shadow-[0_4px_18px_rgba(38,63,48,0.08)]">
-    <div class="h-5 w-52 rounded-full bg-nido-cream/70 animate-pulse mb-4"></div>
+    <app-skeleton class="mb-4" width="13rem" height="1.25rem" />
     <div class="flex gap-2 mb-5 flex-wrap">
-      <div class="h-7 w-32 rounded-full bg-nido-cream/60 animate-pulse"></div>
-      <div class="h-7 w-24 rounded-full bg-nido-cream/60 animate-pulse"></div>
-      <div class="h-7 w-20 rounded-full bg-nido-cream/60 animate-pulse"></div>
-      <div class="h-7 w-28 rounded-full bg-nido-cream/60 animate-pulse"></div>
+      <app-skeleton label="" width="8rem" height="1.75rem" />
+      <app-skeleton label="" width="6rem" height="1.75rem" />
+      <app-skeleton label="" width="5rem" height="1.75rem" />
+      <app-skeleton label="" width="7rem" height="1.75rem" />
     </div>
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      <div class="h-36 rounded-[10px] bg-nido-cream/60 animate-pulse"></div>
-      <div class="h-36 rounded-[10px] bg-nido-cream/60 animate-pulse"></div>
-      <div class="h-36 rounded-[10px] bg-nido-cream/60 animate-pulse"></div>
-      <div class="h-36 rounded-[10px] bg-nido-cream/60 animate-pulse"></div>
+      @for (card of [1, 2, 3, 4]; track card) {
+        <app-skeleton label="" height="9rem" />
+      }
     </div>
   </section>
 } @else if (error()) {

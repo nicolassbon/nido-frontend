@@ -10,9 +10,45 @@
   </section>
 
   @if (isLoading()) {
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <div class="h-[310px] rounded-[14px] bg-white/[0.51] animate-pulse"></div>
-      <div class="h-[310px] rounded-[14px] bg-white/[0.51] animate-pulse"></div>
+    <section data-skeleton="home-stats" class="grid grid-cols-1 gap-3 rounded-[14px] bg-white/[0.51] p-3 shadow-[0_1px_4px_rgba(38,63,48,0.07)] sm:grid-cols-3">
+      @for (stat of [1, 2, 3]; track stat) {
+        <div class="flex items-center gap-3 rounded-[10px] border border-nido-border/70 bg-white/[0.51] px-4 py-3">
+          <app-skeleton [label]="$first ? 'Cargando…' : ''" shape="circle" width="2.5rem" height="2.5rem" />
+          <app-skeleton label="" class="flex-1" [lines]="2" height="0.9rem" />
+        </div>
+      }
+    </section>
+
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+      <section data-skeleton="home-alacena" class="flex flex-col gap-4 rounded-[14px] bg-white/[0.51] px-5 py-4 shadow-[0_4px_18px_rgba(38,63,48,0.08)]">
+        <div class="flex items-center gap-3">
+          <app-skeleton label="" shape="circle" width="2.5rem" height="2.5rem" />
+          <app-skeleton label="" width="8rem" height="1.2rem" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <app-skeleton label="" height="4.5rem" />
+          <app-skeleton label="" height="4.5rem" />
+        </div>
+        <app-skeleton label="" [lines]="3" height="2.5rem" />
+        <app-skeleton label="" height="2.75rem" />
+      </section>
+
+      <section data-skeleton="home-recetas" class="flex flex-col gap-4 rounded-[14px] bg-white/[0.51] px-5 py-4 shadow-[0_4px_18px_rgba(38,63,48,0.08)]">
+        <div class="flex items-center gap-3">
+          <app-skeleton label="" shape="circle" width="2.5rem" height="2.5rem" />
+          <app-skeleton label="" width="8rem" height="1.2rem" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <app-skeleton label="" height="4.5rem" />
+          <app-skeleton label="" height="4.5rem" />
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <app-skeleton label="" height="7.5rem" />
+          <app-skeleton label="" height="7.5rem" />
+          <app-skeleton label="" height="7.5rem" />
+        </div>
+        <app-skeleton label="" height="2.75rem" />
+      </section>
     </div>
   } @else if (hasError()) {
     <section class="bg-white/[0.51] rounded-[14px] px-6 py-5 shadow-[0_1px_4px_rgba(38,63,48,0.07)]">

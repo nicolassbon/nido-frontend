@@ -212,8 +212,18 @@
 
   </div>
 
-  <!-- Grid / Empty -->
-  @if (filteredProducts().length === 0) {
+  <!-- Skeleton / Grid / Empty -->
+  @if (isLoadingProducts() && products().length === 0) {
+    <div data-skeleton="alacena" class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,190px),1fr))] gap-4">
+      @for (card of [1, 2, 3, 4, 5, 6, 7, 8]; track card) {
+        <div class="flex flex-col gap-3 overflow-hidden rounded-[14px] bg-white/[0.51] p-3 shadow-[0_1px_4px_rgba(38,63,48,0.07)]">
+          <app-skeleton [label]="$first ? 'Cargando…' : ''" height="8rem" />
+          <app-skeleton label="" width="70%" height="1rem" />
+          <app-skeleton label="" width="40%" height="0.8rem" />
+        </div>
+      }
+    </div>
+  } @else if (filteredProducts().length === 0) {
     <div class="flex flex-col items-center justify-center gap-2 py-16 px-8 text-nido-brown text-center">
       @if (products().length === 0) {
         <lucide-icon name="scan-line" [size]="48" />

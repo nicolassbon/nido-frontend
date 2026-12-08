@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { appConfig } from '../../../app.config';
@@ -11,6 +11,7 @@ import { PaywallService } from '../../../core/servicios/paywall';
 import { vi } from 'vitest';
 
 describe('Finanzas', () => {
+  let fixture: ComponentFixture<Finanzas>;
   let component: Finanzas;
   let authService: any;
   let paywallService: any;
@@ -41,7 +42,7 @@ describe('Finanzas', () => {
       ],
     }).compileComponents();
 
-    const fixture = TestBed.createComponent(Finanzas);
+    fixture = TestBed.createComponent(Finanzas);
     component = fixture.componentInstance;
     authService = TestBed.inject(AuthService);
     paywallService = TestBed.inject(PaywallService);
@@ -49,6 +50,29 @@ describe('Finanzas', () => {
 
   it('se crea correctamente', () => {
     expect(component).toBeTruthy();
+  });
+
+  // ── skeleton de carga ─────────────────────────────────────────────────────
+
+  it('muestra el skeleton accesible en lugar del spinner mientras cargan los datos', () => {
+    component['isLoading'].set(true);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector('[data-skeleton="finanzas"] [aria-busy="true"]')).not.toBeNull();
+    expect(el.textContent).toContain('Cargando…');
+    expect(el.textContent).not.toContain('Gasto total del mes');
+  });
+
+  it('reemplaza el skeleton por el contenido cuando terminan de cargar los datos', () => {
+    component['isLoading'].set(true);
+    fixture.detectChanges();
+    component['isLoading'].set(false);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector('[data-skeleton="finanzas"]')).toBeNull();
+    expect(el.textContent).toContain('Gasto total del mes');
   });
 
   // ── pctVsMesAnterior ──────────────────────────────────────────────────────

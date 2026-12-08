@@ -40,6 +40,7 @@ import { ProductService, ProductManualResponse } from '../../../core/servicios/a
 import { CatalogoService } from '../../../core/servicios/catalogo.service';
 import { AgregarProducto, KnownProduct } from '../../agregar-producto/agregar-producto';
 import { EstimatedDateNoticeComponent } from '../../../shared/ui/estimated-date-notice/estimated-date-notice';
+import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
 import { environment } from '../../../../environments/environment';
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -335,7 +336,7 @@ const DELETE_MOTIVO_OPTIONS: Record<DeleteStockMotivo, DeleteMotivoOption> = {
 
 @Component({
   selector: 'app-alacena',
-  imports: [LucideAngularModule, FormsModule, RouterLink, AgregarProducto, EstimatedDateNoticeComponent],
+  imports: [LucideAngularModule, FormsModule, RouterLink, AgregarProducto, EstimatedDateNoticeComponent, Skeleton],
   templateUrl: './alacena.html',
   styleUrl: './alacena.scss',
 })

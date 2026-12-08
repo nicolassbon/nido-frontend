@@ -36,7 +36,9 @@
       </div>
 
       @if (loading()) {
-        <p class="text-muted p-4">Cargando...</p>
+        <div data-skeleton="tareas" class="flex flex-col gap-3 p-4">
+          <app-skeleton [lines]="4" height="2.5rem" />
+        </div>
       } @else if (tareasPreview().length === 0) {
         <div class="empty-state">
           <lucide-icon name="check-square" [img]="icons.CheckSquare" size="32" class="text-nido-muted"></lucide-icon>

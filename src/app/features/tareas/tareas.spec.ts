@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../core/auth/auth.service';
 import { HogaresApiService } from '../household/hogares-api.service';
@@ -111,6 +111,50 @@ describe('Tareas', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  describe('loading skeleton', () => {
+    it('shows the accessible skeleton instead of bare text while the tasks load', () => {
+      const pending = new Subject<TareaResponse[]>();
+      mockTareasApi.getTareas.mockReturnValue(pending);
+      component['cargarDatos']();
+      fixture.detectChanges();
+
+      const element: HTMLElement = fixture.nativeElement;
+      expect(element.querySelector('[data-skeleton="tareas"] [aria-busy="true"]')).not.toBeNull();
+      expect(element.textContent).toContain('Cargando…');
+      expect(element.textContent).not.toContain('No hay tareas pendientes');
+    });
+
+    it('replaces the skeleton with the task list once data arrives', () => {
+      const pending = new Subject<TareaResponse[]>();
+      mockTareasApi.getTareas.mockReturnValue(pending);
+      component['cargarDatos']();
+      pending.next([makeTarea({ id: 't-1', titulo: 'Lavar los platos' })]);
+      fixture.detectChanges();
+
+      const element: HTMLElement = fixture.nativeElement;
+      expect(element.querySelector('[data-skeleton="tareas"]')).toBeNull();
+      expect(element.textContent).toContain('Lavar los platos');
+    });
+
+    it('keeps the empty state when loading ends with no tasks', () => {
+      const element: HTMLElement = fixture.nativeElement;
+      expect(element.querySelector('[data-skeleton="tareas"]')).toBeNull();
+      expect(element.textContent).toContain('No hay tareas pendientes');
+    });
+
+    it('drops the skeleton and keeps the error banner when loading fails', () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      mockTareasApi.getTareas.mockReturnValue(throwError(() => new Error('boom')));
+      component['cargarDatos']();
+      fixture.detectChanges();
+
+      const element: HTMLElement = fixture.nativeElement;
+      expect(element.querySelector('[data-skeleton="tareas"]')).toBeNull();
+      expect(element.textContent).toContain('No pudimos actualizar las tareas del hogar.');
+      consoleError.mockRestore();
+    });
   });
 
   describe('backend-driven progress', () => {

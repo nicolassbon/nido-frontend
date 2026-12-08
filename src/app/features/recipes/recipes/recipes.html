@@ -164,6 +164,18 @@
           <div class="h-9 w-9 animate-spin rounded-full border-4 border-nido-brown border-t-transparent"></div>
           <p class="text-[0.9rem] font-medium">🔮 Pensando con Nido la mejor receta...</p>
         </div>
+      } @else if (isLoadingRecipes()) {
+        <div data-skeleton="recetas" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          @for (card of [1, 2, 3, 4]; track card) {
+            <div class="flex flex-col overflow-hidden rounded-[14px] bg-white/[0.51] shadow-[0_1px_4px_rgba(38,63,48,0.07)]">
+              <app-skeleton [label]="$first ? 'Cargando…' : ''" height="10rem" />
+              <div class="flex flex-col gap-2 p-4">
+                <app-skeleton label="" width="75%" height="1.1rem" />
+                <app-skeleton label="" width="45%" height="0.85rem" />
+              </div>
+            </div>
+          }
+        </div>
       } @else if (filteredRecipes().length === 0) {
         <div class="flex flex-col items-center justify-center gap-3 py-16 px-8 text-nido-brown text-center">
           <lucide-icon [img]="icons.ChefHat" [size]="48" />
