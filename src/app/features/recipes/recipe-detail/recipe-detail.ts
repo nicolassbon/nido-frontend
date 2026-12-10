@@ -17,6 +17,8 @@ const SOURCE_LABELS: Record<string, string> = {
   nido: 'Nido',
 };
 
+const APPLIANCE_ROOM_CATEGORIES = new Set(['cocina', 'lavadero', 'living', 'otro']);
+
 @Component({
   selector: 'app-recipe-detail',
   standalone: true,
@@ -284,12 +286,33 @@ export class RecipeDetail {
     const normalizedRequired = this.normalizeText(required);
     if (!normalizedRequired) return false;
 
+    const requiredVariants = this.applianceVariants(required, normalizedRequired);
+
     return this.householdAppliances().some(item => {
       const type = this.normalizeText(item.tipo);
+      if (type.length > 0 && !APPLIANCE_ROOM_CATEGORIES.has(type) && type === normalizedRequired) {
+        return true;
+      }
+
       const name = this.normalizeText(item.nombre);
-      return (type.length > 0 && (type.includes(normalizedRequired) || normalizedRequired.includes(type)))
-        || (name.length > 0 && (name.includes(normalizedRequired) || normalizedRequired.includes(name)));
+      if (name.length === 0) return false;
+
+      for (const variant of this.applianceVariants(item.nombre, name)) {
+        if (requiredVariants.has(variant)) return true;
+      }
+      return false;
     });
+  }
+
+  private applianceVariants(raw: string | null | undefined, normalized: string): Set<string> {
+    const variants = new Set<string>([normalized]);
+    for (const part of (raw ?? '').split('/')) {
+      const normalizedPart = this.normalizeText(part);
+      if (normalizedPart) {
+        variants.add(normalizedPart);
+      }
+    }
+    return variants;
   }
 
   private getApplianceIcon(value: string | null | undefined): string {

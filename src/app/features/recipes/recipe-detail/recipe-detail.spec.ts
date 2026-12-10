@@ -8,9 +8,10 @@ import { appConfig } from '../../../app.config';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ProductService } from '../../../core/servicios/agregar-producto.service';
 import { ListaComprasService } from '../../lista-compras/lista-compras.service';
-import { ElectrodomesticosService } from '../../electrodomesticos/services/electrodomesticos.service';
+import { Electrodomestico, ElectrodomesticosService } from '../../electrodomesticos/services/electrodomesticos.service';
 import { RecipeDetail } from './recipe-detail';
 import { ApiReceta, RecipesApiService } from '../recipes/services/recipes-api.service';
+import { RecipeResenasComponent } from '../recipe-resenas/recipe-resenas';
 
 describe('RecipeDetail', () => {
   let component: RecipeDetail;
@@ -318,6 +319,120 @@ describe('RecipeDetail', () => {
       guardada: false,
     } as ApiReceta);
   }
+});
+
+describe('RecipeDetail template and appliance availability', () => {
+  async function createRenderedDetail(options: {
+    recipe: ApiReceta;
+    appliances: Electrodomestico[];
+  }) {
+    const router: Pick<Router, 'navigate'> = {
+      navigate: vi.fn().mockResolvedValue(true),
+    };
+
+    await TestBed.configureTestingModule({
+      imports: [RecipeDetail],
+      providers: [
+        ...appConfig.providers,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: options.recipe.id })) } },
+        { provide: Router, useValue: router },
+        {
+          provide: RecipesApiService,
+          useValue: {
+            getById: vi.fn().mockReturnValue(of(options.recipe)),
+            getResenas: vi.fn().mockReturnValue(of({ items: [], promedio: 0, total: 0, miResena: null })),
+            getNotas: vi.fn().mockReturnValue(of({ items: [] })),
+            cocinar: vi.fn(),
+            save: vi.fn(),
+            unsave: vi.fn(),
+          },
+        },
+        { provide: AuthService, useValue: { getHogarId: () => 'hogar-1' } },
+        { provide: ProductService, useValue: { getProductManual: () => of([]) } },
+        { provide: ListaComprasService, useValue: { addGroupToLista: vi.fn().mockReturnValue(of([])) } },
+        { provide: ElectrodomesticosService, useValue: { getAll: () => of(options.appliances) } },
+      ],
+    })
+      .overrideComponent(RecipeResenasComponent, {
+        set: { template: '' },
+      })
+      .compileComponents();
+
+    const fixture = TestBed.createComponent(RecipeDetail);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    return { fixture, component: fixture.componentInstance, router };
+  }
+
+  it('muestra "Volver a recetas" en el boton volver y navega a /recetas', async () => {
+    const { fixture, router } = await createRenderedDetail({
+      recipe: buildRecipe(),
+      appliances: [],
+    });
+
+    const backButton = fixture.nativeElement.querySelector('.back-button') as HTMLButtonElement | null;
+    expect(backButton).not.toBeNull();
+    expect(backButton!.textContent?.trim()).toBe('Volver a recetas');
+
+    backButton!.click();
+    expect(router.navigate).toHaveBeenCalledWith(['/recetas']);
+  });
+
+  it('marca Horno/Cocina como Falta cuando el hogar solo tiene Licuadora y Microondas', async () => {
+    const { fixture } = await createRenderedDetail({
+      recipe: buildRecipe({
+        electrodomesticos: [{ id: 'e1', tipoRequerido: 'Horno/Cocina' }],
+      }),
+      appliances: [
+        { id: 'a1', hogarId: 'hogar-1', nombre: 'Licuadora', tipo: 'Cocina', estado: 'activo', imagenUrl: null, marca: null },
+        { id: 'a2', hogarId: 'hogar-1', nombre: 'Microondas', tipo: 'Cocina', estado: 'activo', imagenUrl: null, marca: null },
+      ],
+    });
+
+    const status = fixture.nativeElement.querySelector('.appliance-status') as HTMLElement | null;
+    expect(status).not.toBeNull();
+    expect(status!.textContent?.trim()).toBe('Falta');
+    expect(status!.classList.contains('appliance-status--missing')).toBe(true);
+  });
+
+  it('marca Horno/Cocina como Disponible cuando el hogar posee ese electrodomestico', async () => {
+    const { fixture } = await createRenderedDetail({
+      recipe: buildRecipe({
+        electrodomesticos: [{ id: 'e1', tipoRequerido: 'Horno/Cocina' }],
+      }),
+      appliances: [
+        { id: 'a1', hogarId: 'hogar-1', nombre: 'Licuadora', tipo: 'Cocina', estado: 'activo', imagenUrl: null, marca: null },
+        { id: 'a2', hogarId: 'hogar-1', nombre: 'Horno/Cocina', tipo: 'Cocina', estado: 'activo', imagenUrl: null, marca: null },
+      ],
+    });
+
+    const status = fixture.nativeElement.querySelector('.appliance-status') as HTMLElement | null;
+    expect(status).not.toBeNull();
+    expect(status!.textContent?.trim()).toBe('Disponible');
+    expect(status!.classList.contains('appliance-status--missing')).toBe(false);
+  });
+
+  it('mantiene Disponible para Licuadora y Microondas cuando el hogar los posee', async () => {
+    const { fixture } = await createRenderedDetail({
+      recipe: buildRecipe({
+        electrodomesticos: [
+          { id: 'e1', tipoRequerido: 'Licuadora' },
+          { id: 'e2', tipoRequerido: 'Microondas' },
+        ],
+      }),
+      appliances: [
+        { id: 'a1', hogarId: 'hogar-1', nombre: 'Licuadora', tipo: 'Cocina', estado: 'activo', imagenUrl: null, marca: null },
+        { id: 'a2', hogarId: 'hogar-1', nombre: 'Microondas', tipo: 'Cocina', estado: 'activo', imagenUrl: null, marca: null },
+      ],
+    });
+
+    const statuses = Array.from(fixture.nativeElement.querySelectorAll('.appliance-status')) as HTMLElement[];
+    expect(statuses.map(el => el.textContent?.trim())).toEqual(['Disponible', 'Disponible']);
+  });
 });
 
 function buildRecipe(overrides: Partial<ApiReceta> = {}): ApiReceta {
