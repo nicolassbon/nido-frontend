@@ -83,18 +83,22 @@
           </div>
         </div>
 
-        @if (checkoutError()) {
+        @if (isPremium()) {
+          <p class="paywall-checkout-error" role="status">Tu hogar ya tiene el Plan Hogar activo.</p>
+        } @else if (checkoutError()) {
           <p class="paywall-checkout-error" role="alert">{{ checkoutError() }}</p>
         }
 
         <div class="paywall-actions">
           <button type="button" (click)="close()" class="btn-later">
-            Quizás más tarde
+            {{ isPremium() ? 'Cerrar' : 'Quizás más tarde' }}
           </button>
 
-          <button type="button" (click)="subscribe()" class="btn-subscribe" [disabled]="isCreatingCheckout()">
-            {{ isCreatingCheckout() ? 'Abriendo checkout...' : checkoutError() ? 'Reintentar suscripción' : 'Suscribirse al Plan Hogar' }}
-          </button>
+          @if (!isPremium()) {
+            <button type="button" (click)="subscribe()" class="btn-subscribe" [disabled]="isCreatingCheckout()">
+              {{ isCreatingCheckout() ? 'Abriendo checkout...' : checkoutError() ? 'Reintentar suscripción' : 'Suscribirse al Plan Hogar' }}
+            </button>
+          }
         </div>
       </div>
     </div>

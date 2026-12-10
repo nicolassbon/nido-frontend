@@ -1,7 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { PaywallModalComponent } from './paywall-modal';
 import { PaywallService } from '../../../core/servicios/paywall';
+import { AuthService } from '../../../core/auth/auth.service';
 import { environment } from '../../../../environments/environment';
 import { Router } from '@angular/router';
 import { PostPaymentReturnService } from '../../../core/post-payment-return';
@@ -23,8 +25,10 @@ describe('PaywallModalComponent', () => {
   let navigateSpy: ReturnType<typeof vi.spyOn>;
   let mockPostPaymentReturn: { captureCheckoutOrigin: ReturnType<typeof vi.fn>; clearCheckoutOrigin: ReturnType<typeof vi.fn> };
   let mockRouter: { url: string };
+  let isPremiumSignal: ReturnType<typeof signal<boolean>>;
 
   beforeEach(() => {
+    isPremiumSignal = signal(false);
     mockPostPaymentReturn = {
       captureCheckoutOrigin: vi.fn(),
       clearCheckoutOrigin: vi.fn(),
@@ -38,6 +42,7 @@ describe('PaywallModalComponent', () => {
       ],
       providers: [
         PaywallService,
+        { provide: AuthService, useValue: { isPremium: isPremiumSignal } },
         { provide: Router, useValue: mockRouter },
         { provide: PostPaymentReturnService, useValue: mockPostPaymentReturn },
       ],
@@ -267,5 +272,38 @@ describe('PaywallModalComponent', () => {
 
     const requests = httpMock.match(`${environment.apiBaseUrl}/payments/checkout`);
     expect(requests.length).toBe(1);
+  });
+
+  it('does not offer the subscribe button or start checkout when the household is already Premium', () => {
+    isPremiumSignal.set(true);
+    paywallService.isOpen.set(true);
+    fixture.detectChanges();
+
+    const subscribeBtn = fixture.nativeElement.querySelector('.btn-subscribe');
+    expect(subscribeBtn).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Tu hogar ya tiene el Plan Hogar activo.');
+
+    component.subscribe();
+    httpMock.expectNone(`${environment.apiBaseUrl}/payments/checkout`);
+    expect(navigateSpy).not.toHaveBeenCalled();
+  });
+
+  it('shows exact active-plan message and does not redirect when checkout returns 409 subscription_already_active', () => {
+    paywallService.isOpen.set(true);
+    fixture.detectChanges();
+
+    component.subscribe();
+    httpMock.expectOne(`${environment.apiBaseUrl}/payments/checkout`).flush(
+      { code: 'subscription_already_active', message: 'Already active' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    fixture.detectChanges();
+
+    const state = component as unknown as CheckoutStateTarget & { isCreatingCheckout: () => boolean };
+    expect(state.isCreatingCheckout()).toBe(false);
+    expect(state.checkoutError()).toBe('Tu hogar ya tiene el Plan Hogar activo.');
+    expect(fixture.nativeElement.querySelector('.paywall-checkout-error')?.textContent?.trim())
+      .toBe('Tu hogar ya tiene el Plan Hogar activo.');
+    expect(navigateSpy).not.toHaveBeenCalled();
   });
 });

@@ -2,9 +2,10 @@ import { Component, inject, signal, DestroyRef } from '@angular/core';
 import { Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { finalize, Subscription, timeout, TimeoutError } from 'rxjs';
 import { PaywallService } from '../../../core/servicios/paywall';
+import { AuthService } from '../../../core/auth/auth.service';
 import { environment } from '../../../../environments/environment';
 import { PostPaymentReturnService } from '../../../core/post-payment-return';
 
@@ -14,6 +15,7 @@ interface CheckoutResponse {
 }
 
 const CHECKOUT_TIMEOUT_MS = 10_000;
+const SUBSCRIPTION_ALREADY_ACTIVE_MESSAGE = 'Tu hogar ya tiene el Plan Hogar activo.';
 const MERCADO_PAGO_CHECKOUT_HOSTS = new Set([
   'mercadopago.com',
   'www.mercadopago.com',
@@ -45,12 +47,14 @@ function isTrustedCheckoutUrl(initPoint: unknown): initPoint is string {
 })
 export class PaywallModalComponent {
   readonly paywallService = inject(PaywallService);
+  private readonly authService = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
   private readonly postPaymentReturn = inject(PostPaymentReturnService);
 
   readonly isOpen = this.paywallService.isOpen;
+  readonly isPremium = this.authService.isPremium;
   readonly isCreatingCheckout = signal(false);
   readonly checkoutError = signal<string | null>(null);
   private checkoutSubscription: Subscription | null = null;
@@ -67,7 +71,7 @@ export class PaywallModalComponent {
   }
 
   subscribe(): void {
-    if (this.isCreatingCheckout()) {
+    if (this.isCreatingCheckout() || this.isPremium()) {
       return;
     }
 
@@ -108,6 +112,11 @@ export class PaywallModalComponent {
         error: (error: unknown) => {
           if (requestId !== this.checkoutRequestId) return;
 
+          if (this.isSubscriptionAlreadyActiveError(error)) {
+            this.checkoutError.set(SUBSCRIPTION_ALREADY_ACTIVE_MESSAGE);
+            return;
+          }
+
           this.checkoutError.set(
             error instanceof TimeoutError
               ? 'El checkout demoró demasiado. Verificá tu conexión e intentá de nuevo.'
@@ -115,6 +124,15 @@ export class PaywallModalComponent {
           );
         },
       });
+  }
+
+  private isSubscriptionAlreadyActiveError(error: unknown): boolean {
+    if (!(error instanceof HttpErrorResponse) || error.status !== 409) {
+      return false;
+    }
+
+    const body = error.error as { code?: unknown } | null | undefined;
+    return !body?.code || body.code === 'subscription_already_active';
   }
 
   private cancelCheckout(): void {

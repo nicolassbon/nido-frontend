@@ -1,9 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { NEVER, of, throwError, Subject } from 'rxjs';
 import { vi } from 'vitest';
 import { appConfig } from '../../app.config';
 import { ActivatedRoute, Router } from '@angular/router';
 import { signal } from '@angular/core';
+import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
 import { PaywallService } from '../../core/servicios/paywall';
 import { HogaresApiService } from '../household/hogares-api.service';
@@ -35,6 +37,8 @@ describe('PerfilComponent - Behavior and Gamification', () => {
   let mockHogaresApi: any;
   let mockTareasApi: any;
   let mockAuthService: any;
+  let mockPaywallService: { open: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn>; isOpen: ReturnType<typeof signal<boolean>> };
+  let httpMock: HttpTestingController;
   let queryParamsSubject: Subject<any>;
   let refreshCallCount: number;
   let isPremiumSignal: ReturnType<typeof signal<boolean>>;
@@ -91,6 +95,7 @@ describe('PerfilComponent - Behavior and Gamification', () => {
       imports: [PerfilComponent],
       providers: [
         ...appConfig.providers,
+        provideHttpClientTesting(),
         {
           provide: ActivatedRoute,
           useValue: {
@@ -104,6 +109,7 @@ describe('PerfilComponent - Behavior and Gamification', () => {
           useValue: {
             getNombre: () => 'Test User',
             getUserId: () => 'u-1',
+            getToken: () => 'test-token',
             getSubscriptionEndsAt: () => null,
             getTrialEndsAt: () => null,
             isPremium: isPremiumSignal,
@@ -136,6 +142,12 @@ describe('PerfilComponent - Behavior and Gamification', () => {
     fixture = TestBed.createComponent(PerfilComponent);
     component = fixture.componentInstance;
     mockAuthService = TestBed.inject(AuthService);
+    mockPaywallService = TestBed.inject(PaywallService) as unknown as typeof mockPaywallService;
+    httpMock = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    httpMock.verify({ ignoreCancelled: true });
   });
 
   it('should create', () => {
@@ -291,20 +303,57 @@ describe('PerfilComponent - Behavior and Gamification', () => {
       expect(alertEl.textContent).toContain('Tu suscripción ya está activa');
     });
 
-    it('consumes the payment status and does not restart reconciliation when the status is removed', () => {
+    it('consumes all Mercado Pago return params and does not restart reconciliation when params are removed', () => {
       fixture.detectChanges();
 
-      queryParamsSubject.next({ status: 'pending' });
+      queryParamsSubject.next({
+        status: 'pending',
+        collection_status: 'pending',
+        collection_id: 'null',
+        payment_id: 'null',
+        external_reference: 'h-1',
+        payment_type: 'account_money',
+        merchant_order_id: 'mo-1',
+        preference_id: 'pref-1',
+        site_id: 'MLA',
+        processing_mode: 'aggregator',
+        merchant_account_id: 'null',
+      });
       queryParamsSubject.next({});
       fixture.detectChanges();
 
       expect(mockRouter.navigate).toHaveBeenCalledWith([], expect.objectContaining({
-        queryParams: { status: null },
+        queryParams: {
+          status: null,
+          collection_status: null,
+          collection_id: null,
+          payment_id: null,
+          external_reference: null,
+          payment_type: null,
+          merchant_order_id: null,
+          preference_id: null,
+          site_id: null,
+          processing_mode: null,
+          merchant_account_id: null,
+        },
+        queryParamsHandling: 'merge',
         replaceUrl: true,
       }));
       expect(mockAuthService.refresh).not.toHaveBeenCalled();
       expect(mockPostPaymentReturn.clearCheckoutOrigin).toHaveBeenCalled();
-      expect(fixture.nativeElement.textContent).toContain('Todavía no confirmamos el pago');
+      expect(fixture.nativeElement.textContent).toContain('pago está en proceso');
+      expect(fixture.nativeElement.textContent).toContain('Mercado Pago lo acredite');
+    });
+
+    it('shows pending in-process guidance for in_process return status', () => {
+      fixture.detectChanges();
+
+      queryParamsSubject.next({ status: 'in_process' });
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.textContent).toContain('pago está en proceso');
+      expect(fixture.nativeElement.textContent).toContain('Mercado Pago lo acredite');
+      expect(mockPostPaymentReturn.clearCheckoutOrigin).toHaveBeenCalled();
     });
 
     it('gives clear safe guidance for failed or cancelled checkout returns', () => {
@@ -318,14 +367,194 @@ describe('PerfilComponent - Behavior and Gamification', () => {
       expect(mockPostPaymentReturn.clearCheckoutOrigin).toHaveBeenCalled();
     });
 
-    it('clears the stored origin and shows safe retry guidance for a rejected checkout status', () => {
+    it('clears the stored origin and shows the failure notice for a rejected checkout status', () => {
       fixture.detectChanges();
 
       queryParamsSubject.next({ status: 'rejected' });
       fixture.detectChanges();
 
-      expect(fixture.nativeElement.textContent).toContain('No pudimos confirmar el estado del pago');
+      expect(fixture.nativeElement.textContent).toContain('El pago no se completó');
       expect(mockPostPaymentReturn.clearCheckoutOrigin).toHaveBeenCalled();
+    });
+
+    it.each(['refunded', 'charged_back'])('shows a failure-style notice for %s return status', (status) => {
+      fixture.detectChanges();
+
+      queryParamsSubject.next({ status });
+      fixture.detectChanges();
+
+      const alertEl = fixture.nativeElement.querySelector('.payment-status-alert');
+      expect(alertEl).toBeTruthy();
+      expect(alertEl.className).toContain('bg-red-50');
+      expect(alertEl.textContent).toContain('reembolsado o revertido');
+      expect(mockPostPaymentReturn.clearCheckoutOrigin).toHaveBeenCalled();
+    });
+
+    it('confirms payment_id once via POST /payments/confirm and refreshes session on approved', async () => {
+      mockAuthService.refresh.mockImplementation(() => {
+        isPremiumSignal.set(true);
+        return of({ accessToken: 'premium-token' });
+      });
+      fixture.detectChanges();
+
+      queryParamsSubject.next({ status: 'approved', payment_id: '193419397451' });
+      queryParamsSubject.next({});
+      fixture.detectChanges();
+
+      const req = httpMock.expectOne(request => request.url === `${environment.apiBaseUrl}/payments/confirm`);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({ paymentId: '193419397451' });
+
+      req.flush({
+        plan: 'Hogar',
+        subscriptionStatus: 'Active',
+        trialEndsAt: null,
+        subscriptionEndsAt: '2027-01-10T00:00:00Z',
+        paymentStatus: 'approved',
+      });
+      await flushAsyncWork();
+      fixture.detectChanges();
+
+      expect(mockAuthService.refresh).toHaveBeenCalledTimes(1);
+      expect(fixture.nativeElement.textContent).toContain('Tu suscripción ya está activa');
+      expect(mockPostPaymentReturn.redirectAfterConfirmedPayment).toHaveBeenCalled();
+    });
+
+    it('confirms collection_id when payment_id is absent', async () => {
+      mockAuthService.refresh.mockImplementation(() => {
+        isPremiumSignal.set(true);
+        return of({ accessToken: 'premium-token' });
+      });
+      fixture.detectChanges();
+
+      queryParamsSubject.next({ status: 'approved', collection_id: '888777666' });
+      fixture.detectChanges();
+
+      const req = httpMock.expectOne(request => request.url === `${environment.apiBaseUrl}/payments/confirm`);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({ paymentId: '888777666' });
+      req.flush({
+        plan: 'Hogar',
+        subscriptionStatus: 'Active',
+        trialEndsAt: null,
+        subscriptionEndsAt: '2027-01-10T00:00:00Z',
+        paymentStatus: 'approved',
+      });
+      await flushAsyncWork();
+      fixture.detectChanges();
+
+      expect(mockAuthService.refresh).toHaveBeenCalledTimes(1);
+      expect(fixture.nativeElement.textContent).toContain('Tu suscripción ya está activa');
+    });
+
+    it.each(['pending', 'in_process'])('shows pending in-process notice when confirm returns %s', (paymentStatus) => {
+      mockAuthService.refresh.mockReturnValue(of({ accessToken: 'free-token' }));
+      fixture.detectChanges();
+
+      queryParamsSubject.next({ status: 'pending', payment_id: '444333' });
+      fixture.detectChanges();
+
+      const req = httpMock.expectOne(request => request.url === `${environment.apiBaseUrl}/payments/confirm`);
+      req.flush({
+        plan: 'Free',
+        subscriptionStatus: 'Pending',
+        trialEndsAt: null,
+        subscriptionEndsAt: null,
+        paymentStatus,
+      });
+      fixture.detectChanges();
+
+      expect(mockAuthService.refresh).toHaveBeenCalledTimes(1);
+      expect(fixture.nativeElement.textContent).toContain('pago está en proceso');
+      expect(fixture.nativeElement.textContent).toContain('Mercado Pago lo acredite');
+    });
+
+    it('shows failure notice when confirm returns rejected', () => {
+      mockAuthService.refresh.mockReturnValue(of({ accessToken: 'free-token' }));
+      fixture.detectChanges();
+
+      queryParamsSubject.next({ status: 'rejected', payment_id: '555444' });
+      fixture.detectChanges();
+
+      const req = httpMock.expectOne(request => request.url === `${environment.apiBaseUrl}/payments/confirm`);
+      req.flush({
+        plan: 'Free',
+        subscriptionStatus: 'Pending',
+        trialEndsAt: null,
+        subscriptionEndsAt: null,
+        paymentStatus: 'rejected',
+      });
+      fixture.detectChanges();
+
+      expect(mockAuthService.refresh).toHaveBeenCalledTimes(1);
+      expect(fixture.nativeElement.textContent).toContain('El pago no se completó');
+    });
+
+    it.each(['refunded', 'charged_back'])('refreshes session to non-premium and shows failure-style notice when confirm returns %s', (paymentStatus) => {
+      isPremiumSignal.set(true);
+      mockAuthService.refresh.mockImplementation(() => {
+        isPremiumSignal.set(false);
+        return of({ accessToken: 'free-token' });
+      });
+      fixture.detectChanges();
+
+      queryParamsSubject.next({ status: 'approved', payment_id: '666555' });
+      fixture.detectChanges();
+
+      const req = httpMock.expectOne(request => request.url === `${environment.apiBaseUrl}/payments/confirm`);
+      req.flush({
+        plan: 'Free',
+        subscriptionStatus: 'Cancelled',
+        trialEndsAt: null,
+        subscriptionEndsAt: null,
+        paymentStatus,
+      });
+      fixture.detectChanges();
+
+      expect(mockAuthService.refresh).toHaveBeenCalledTimes(1);
+      expect(mockAuthService.isPremium()).toBe(false);
+      const alertEl = fixture.nativeElement.querySelector('.payment-status-alert');
+      expect(alertEl).toBeTruthy();
+      expect(alertEl.className).toContain('bg-red-50');
+      expect(alertEl.textContent).toContain('reembolsado o revertido');
+    });
+
+    it('falls back to existing polling when POST /payments/confirm fails', async () => {
+      vi.useFakeTimers();
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        fixture.detectChanges();
+
+        queryParamsSubject.next({ status: 'approved', payment_id: '777888' });
+        fixture.detectChanges();
+
+        const req = httpMock.expectOne(request => request.url === `${environment.apiBaseUrl}/payments/confirm`);
+        req.flush({ message: 'Gateway unavailable' }, { status: 503, statusText: 'Service Unavailable' });
+        fixture.detectChanges();
+
+        expect(mockAuthService.refresh).toHaveBeenCalledTimes(1);
+        vi.advanceTimersByTime(1500);
+        expect(mockAuthService.refresh).toHaveBeenCalledTimes(2);
+        vi.advanceTimersByTime(1500);
+        expect(mockAuthService.refresh).toHaveBeenCalledTimes(3);
+        expect(mockAuthService.isPremium()).toBe(true);
+        await flushAsyncWork();
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.textContent).toContain('Tu suscripción ya está activa');
+      } finally {
+        errSpy.mockRestore();
+        vi.useRealTimers();
+      }
+    });
+
+    it('does not open paywall when upgradeToPremium is called while already Premium', () => {
+      isPremiumSignal.set(true);
+      fixture.detectChanges();
+
+      component['upgradeToPremium']();
+
+      expect(mockPaywallService.open).not.toHaveBeenCalled();
     });
 
     it('does not show Perfil success when a confirmed payment returns to a stored non-Perfil origin', async () => {
@@ -546,7 +775,7 @@ describe('PerfilComponent - Behavior and Gamification', () => {
       const reloadedFixture = TestBed.createComponent(PerfilComponent);
       reloadedFixture.detectChanges();
 
-      expect(reloadedFixture.nativeElement.textContent).not.toContain('Todavía no confirmamos el pago');
+      expect(reloadedFixture.nativeElement.textContent).not.toContain('pago está en proceso');
       expect(mockAuthService.refresh).not.toHaveBeenCalled();
       reloadedFixture.destroy();
     });

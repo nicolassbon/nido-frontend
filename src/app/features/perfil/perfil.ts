@@ -1,12 +1,14 @@
 import { Component, inject, OnInit, signal, computed, DestroyRef } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Params, Router } from '@angular/router';
 import { timer, EMPTY, concat, of, Subscription, TimeoutError } from 'rxjs';
 import { concatMap, take, takeWhile, catchError, timeout, tap } from 'rxjs/operators';
 import { StatCard } from '../../shared/ui/stat-card/stat-card';
 import { PreferenceCard } from '../../shared/ui/preference-card/preference-card';
 import { CommonModule } from '@angular/common';
 import { LucideAngularModule } from 'lucide-angular';
+import { environment } from '../../../environments/environment';
 import { PerfilApiService, PerfilApiResponse } from './perfil-api.service';
 import { OnboardingApiService, RestriccionCatalogo } from '../onboarding/onboarding-api.service';
 import { HogaresApiService } from '../household/hogares-api.service';
@@ -16,7 +18,12 @@ import { Avatar } from '../../shared/ui/avatar/avatar';
 import { TareasApiService } from '../tareas/services/tareas-api.service';
 import { getCompanionInfo } from '../../shared/constants/companion-metadata';
 import { PaywallService } from '../../core/servicios/paywall';
-import { normalizePaymentReturnStatus } from '../../core/payment-return';
+import {
+  buildClearedPaymentReturnQueryParams,
+  extractPaymentReturnId,
+  hasPaymentReturnQueryParams,
+  normalizePaymentReturnStatus,
+} from '../../core/payment-return';
 import { PostPaymentReturnService, PREMIUM_ACTIVATED_MESSAGE } from '../../core/post-payment-return';
 
 const PAYMENT_NOTICE_KIND = {
@@ -40,7 +47,16 @@ interface PaymentNotice {
   action?: PaymentNoticeAction;
 }
 
+interface PaymentConfirmResponse {
+  plan: string;
+  subscriptionStatus: string;
+  trialEndsAt: string | null;
+  subscriptionEndsAt: string | null;
+  paymentStatus: string;
+}
+
 const AUTH_REFRESH_TIMEOUT_MS = 4_000;
+const PAYMENT_CONFIRM_TIMEOUT_MS = 10_000;
 const PAYMENT_REFRESH_ATTEMPTS = 6;
 const PAYMENT_REFRESH_INTERVAL_MS = 1_500;
 
@@ -59,6 +75,7 @@ export class PerfilComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly http = inject(HttpClient);
   private readonly paywall = inject(PaywallService);
   private readonly postPaymentReturn = inject(PostPaymentReturnService);
 
@@ -71,12 +88,14 @@ export class PerfilComponent implements OnInit {
   protected readonly isReconcilingPayment = signal(false);
   protected readonly paymentActionLabel = computed(() => {
     const action = this.paymentNotice()?.action;
-    if (action === PAYMENT_NOTICE_ACTION.UPGRADE) return 'Elegir Plan Hogar';
+    if (action === PAYMENT_NOTICE_ACTION.UPGRADE) {
+      return this.isPremium() ? null : 'Elegir Plan Hogar';
+    }
     if (action === PAYMENT_NOTICE_ACTION.RETRY) return 'Reintentar verificación';
     return null;
   });
   protected readonly isPremium = this.authService.isPremium;
-  private handledPaymentStatus: string | null = null;
+  private handledPaymentReturnKey: string | null = null;
   private paymentRefreshSubscription: Subscription | null = null;
   private paymentRefreshSequence = 0;
   private paymentRefreshSucceeded = false;
@@ -265,7 +284,7 @@ export class PerfilComponent implements OnInit {
     }
 
     this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
-      this.handlePaymentStatus(params['status']);
+      this.handlePaymentReturnParams(params);
     });
 
     this.tareasApi.getProgreso()
@@ -326,7 +345,7 @@ export class PerfilComponent implements OnInit {
   protected retryPaymentStatus(): void {
     const action = this.paymentNotice()?.action;
     if (action === PAYMENT_NOTICE_ACTION.UPGRADE) {
-      this.paywall.open();
+      this.upgradeToPremium();
       return;
     }
 
@@ -348,37 +367,128 @@ export class PerfilComponent implements OnInit {
     }
   }
 
-  private handlePaymentStatus(status: unknown): void {
-    const normalizedStatus = normalizePaymentReturnStatus(status);
+  private handlePaymentReturnParams(params: Params): void {
+    if (!hasPaymentReturnQueryParams(params)) return;
 
-    if (!normalizedStatus || normalizedStatus === this.handledPaymentStatus) return;
+    const paymentId = extractPaymentReturnId(params);
+    const normalizedStatus = normalizePaymentReturnStatus(params['status'] ?? params['collection_status']);
+    const returnKey = `${paymentId ?? ''}|${normalizedStatus ?? ''}`;
 
-    this.handledPaymentStatus = normalizedStatus;
     this.consumePaymentStatusQuery();
 
+    if (returnKey === this.handledPaymentReturnKey) return;
+    this.handledPaymentReturnKey = returnKey;
+
+    if (paymentId) {
+      this.confirmPaymentReturn(paymentId, normalizedStatus);
+      return;
+    }
+
+    if (normalizedStatus) {
+      this.applyPaymentStatus(normalizedStatus);
+    }
+  }
+
+  private confirmPaymentReturn(paymentId: string, fallbackStatus: string | null): void {
+    this.paymentRefreshSubscription?.unsubscribe();
+    const refreshSequence = ++this.paymentRefreshSequence;
+    this.paymentRefreshSucceeded = false;
+    this.paymentRefreshConfirmedPremium = false;
+    this.isReconcilingPayment.set(true);
+    this.paymentNotice.set({
+      kind: PAYMENT_NOTICE_KIND.INFO,
+      message: 'Recibimos tu pago. Estamos verificando el estado con Mercado Pago...',
+    });
+
+    const subscription = this.http
+      .post<PaymentConfirmResponse>(`${environment.apiBaseUrl}/payments/confirm`, { paymentId })
+      .pipe(
+        timeout(PAYMENT_CONFIRM_TIMEOUT_MS),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (response) => {
+          if (refreshSequence !== this.paymentRefreshSequence) return;
+
+          const confirmedStatus = normalizePaymentReturnStatus(response.paymentStatus);
+          const refreshSub = this.refreshPremiumState()
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+              complete: () => {
+                if (refreshSequence !== this.paymentRefreshSequence) return;
+
+                if (confirmedStatus === 'success') {
+                  this.finishPaymentReconciliation(refreshSequence);
+                  return;
+                }
+
+                this.paymentRefreshSubscription = null;
+                this.isReconcilingPayment.set(false);
+                this.applyNonSuccessPaymentStatus(confirmedStatus);
+              },
+            });
+          this.paymentRefreshSubscription = refreshSub.closed ? null : refreshSub;
+        },
+        error: (error) => {
+          if (refreshSequence !== this.paymentRefreshSequence) return;
+
+          console.error('[PerfilComponent.paymentConfirm Error]', {
+            reason: error instanceof TimeoutError ? 'timeout' : 'request-failed',
+          });
+          this.paymentRefreshSubscription = null;
+          this.isReconcilingPayment.set(false);
+
+          if (!fallbackStatus || fallbackStatus === 'success') {
+            this.reconcilePaymentStatus();
+            return;
+          }
+
+          this.applyPaymentStatus(fallbackStatus);
+        },
+      });
+
+    this.paymentRefreshSubscription = subscription.closed ? null : subscription;
+  }
+
+  private applyPaymentStatus(normalizedStatus: string): void {
+    if (normalizedStatus === 'success') {
+      this.reconcilePaymentStatus();
+      return;
+    }
+
+    this.applyNonSuccessPaymentStatus(normalizedStatus);
+  }
+
+  private applyNonSuccessPaymentStatus(normalizedStatus: string | null): void {
+    this.postPaymentReturn.clearCheckoutOrigin();
+
     switch (normalizedStatus) {
-      case 'success':
-        this.reconcilePaymentStatus();
-        return;
       case 'pending':
-        this.postPaymentReturn.clearCheckoutOrigin();
+      case 'in_process':
         this.paymentNotice.set({
           kind: PAYMENT_NOTICE_KIND.INFO,
-          message: 'Todavía no confirmamos el pago. Esperá unos minutos y volvé a verificar el estado antes de usar las funciones del Plan Hogar.',
+          message: 'Tu pago está en proceso. El Plan Hogar se activará automáticamente cuando Mercado Pago lo acredite.',
           action: PAYMENT_NOTICE_ACTION.RETRY,
         });
         return;
       case 'failure':
       case 'cancelled':
-        this.postPaymentReturn.clearCheckoutOrigin();
+      case 'rejected':
         this.paymentNotice.set({
           kind: PAYMENT_NOTICE_KIND.ERROR,
           message: 'El pago no se completó. No se aplicaron cambios a tu plan. Podés intentarlo nuevamente cuando quieras.',
           action: PAYMENT_NOTICE_ACTION.UPGRADE,
         });
         return;
+      case 'refunded':
+      case 'charged_back':
+        this.paymentNotice.set({
+          kind: PAYMENT_NOTICE_KIND.ERROR,
+          message: 'El pago fue reembolsado o revertido. El Plan Hogar no está activo en tu hogar.',
+          action: PAYMENT_NOTICE_ACTION.UPGRADE,
+        });
+        return;
       default:
-        this.postPaymentReturn.clearCheckoutOrigin();
         this.paymentNotice.set({
           kind: PAYMENT_NOTICE_KIND.WARNING,
           message: 'No pudimos confirmar el estado del pago. Verificá tu plan antes de usar las funciones del Plan Hogar.',
@@ -390,7 +500,7 @@ export class PerfilComponent implements OnInit {
   private consumePaymentStatusQuery(): void {
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { status: null },
+      queryParams: buildClearedPaymentReturnQueryParams(),
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
@@ -587,6 +697,7 @@ export class PerfilComponent implements OnInit {
   }
 
   protected upgradeToPremium(): void {
+    if (this.isPremium()) return;
     this.paywall.open();
   }
 
