@@ -88,5 +88,23 @@ describe('payment-return helpers', () => {
       expect(getSafeApprovedPaymentReturnUrl(router, '/perfil?status=pending')).toBeNull();
       expect(getSafeApprovedPaymentReturnUrl(router, '//evil.example/perfil?status=approved')).toBeNull();
     });
+
+    it('keeps a numeric Mercado Pago payment id so /perfil can confirm the payment', () => {
+      expect(getSafeApprovedPaymentReturnUrl(router, '/perfil?status=approved&payment_id=123')).toBe(
+        '/perfil?status=approved&payment_id=123',
+      );
+      expect(getSafeApprovedPaymentReturnUrl(router, '/perfil?status=success&collection_id=456')).toBe(
+        '/perfil?status=approved&payment_id=456',
+      );
+    });
+
+    it('drops a payment id that is not numeric', () => {
+      expect(
+        getSafeApprovedPaymentReturnUrl(router, '/perfil?status=approved&payment_id=1%26status%3Dfailure'),
+      ).toBe('/perfil?status=approved');
+      expect(getSafeApprovedPaymentReturnUrl(router, '/perfil?status=approved&payment_id=abc')).toBe(
+        '/perfil?status=approved',
+      );
+    });
   });
 });

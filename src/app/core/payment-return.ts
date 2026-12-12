@@ -96,7 +96,14 @@ export function getSafeApprovedPaymentReturnUrl(router: Router, returnUrl: unkno
       return null;
     }
 
-    return SAFE_APPROVED_PAYMENT_RETURN_URL;
+    const paymentId = extractPaymentReturnId({
+      payment_id: urlTree.queryParamMap.getAll('payment_id'),
+      collection_id: urlTree.queryParamMap.getAll('collection_id'),
+    });
+    // Only a numeric Mercado Pago id is carried over, so /perfil can still confirm the payment.
+    return paymentId && /^\d+$/.test(paymentId)
+      ? `${SAFE_APPROVED_PAYMENT_RETURN_URL}&payment_id=${paymentId}`
+      : SAFE_APPROVED_PAYMENT_RETURN_URL;
   } catch {
     return null;
   }

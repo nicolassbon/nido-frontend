@@ -169,7 +169,7 @@ describe('Login Component', () => {
 
     paymentComponent.onSubmit();
 
-    expect(navigateByUrl).toHaveBeenCalledWith('/perfil?status=approved');
+    expect(navigateByUrl).toHaveBeenCalledWith('/perfil?status=approved&payment_id=123');
     paymentFixture.destroy();
   });
 

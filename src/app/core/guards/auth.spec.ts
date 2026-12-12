@@ -58,7 +58,7 @@ describe('authGuard', () => {
     const redirect = await firstValueFrom(result);
 
     expect(router.serializeUrl(redirect as UrlTree)).toBe(
-      '/login?returnUrl=%2Fperfil%3Fstatus%3Dapproved',
+      '/login?returnUrl=%2Fperfil%3Fstatus%3Dapproved%26payment_id%3D123',
     );
     expect(authService.refresh).toHaveBeenCalled();
   });
